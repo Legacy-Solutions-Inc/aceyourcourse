@@ -15,5 +15,6 @@ A linear chain; work top to bottom. The first five cover contract Milestone 4 (d
 | 05  | Security review                       | 04         |
 | 06  | Selling a Course                      | 05         |
 | 07  | After the sale                        | 06         |
+| 08  | Update Next.js (security follow-up 1) | 05         |
 
 Every ticket: happy and sad paths tested; e2e on the in-memory sample data with the video and payments fakes; database suites in CI only; executers never connect to the hosted project, PayMongo, VdoCipher or Vercel, and never commit. The user applies each migration to hosted after merging.

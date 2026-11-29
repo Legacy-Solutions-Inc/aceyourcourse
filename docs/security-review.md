@@ -41,10 +41,11 @@ covered by tests:
    sent back to the browser. That could sign people out about an hour after
    they signed in. It is now sent back.
 
-**Follow-ups (11), most important first:**
+**Follow-ups (11: 1 done, 10 open), most important first:**
 
-1. **High: update Next.js**, the framework the site is built on. The version
-   in use has published security problems, including critical ones.
+1. **Done on 29 November 2026: Next.js updated** to 15.5.29. The framework
+   the site is built on no longer has the published security problems found
+   here, including the critical ones.
 2. **Medium: switch off and then remove the temporary password sign-in**
    before launch, as planned.
 
@@ -52,17 +53,17 @@ The other nine are low risk; see [Follow-ups](#follow-ups).
 
 ## Results at a glance
 
-| #   | Area                               | Result                   |
-| --- | ---------------------------------- | ------------------------ |
-| 1   | Sign-in                            | Passed, with a follow-up |
-| 2   | Database rules                     | Passed                   |
-| 3   | Access to protected content        | Passed                   |
-| 4   | Secrets                            | Passed                   |
-| 5   | Browser protections                | Fixed, with follow-ups   |
-| 6   | Uploads and form input             | Passed, with a follow-up |
-| 7   | Personal data                      | Passed                   |
-| 8   | Development routes and sample mode | Passed                   |
-| 9   | Dependencies (`pnpm audit`)        | Follow-ups               |
+| #   | Area                               | Result                          |
+| --- | ---------------------------------- | ------------------------------- |
+| 1   | Sign-in                            | Passed, with a follow-up        |
+| 2   | Database rules                     | Passed                          |
+| 3   | Access to protected content        | Passed                          |
+| 4   | Secrets                            | Passed                          |
+| 5   | Browser protections                | Fixed, with follow-ups          |
+| 6   | Uploads and form input             | Passed, with a follow-up        |
+| 7   | Personal data                      | Passed                          |
+| 8   | Development routes and sample mode | Passed                          |
+| 9   | Dependencies (`pnpm audit`)        | Next.js updated; low follow-ups |
 
 ---
 
@@ -430,15 +431,23 @@ can't be reached or switched on in production.
 **Result: follow-ups.** The audit lists 107 findings across all packages (5
 critical, 51 high, 40 moderate, 11 low). Most are in development and test
 tools that never reach the live site. Counting only what the live site runs
-(`pnpm audit --prod`), there are 3 critical and 15 high:
+(`pnpm audit --prod`), there are 3 critical and 15 high.
 
-| Package (version)                                                    | Findings                                                                                                                                                                                                     | Reachable on the live site?                                                                                                                                                                                                                                                                                  |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `next` 15.5.20                                                       | **Critical:** remote code execution in the image optimiser (SVG, AVIF). **Critical:** remote code execution on Windows servers. **High:** Server Action denial of service; two server-side request forgeries | **Yes, for the image optimiser and the Server Action denial of service.** The Website shows Storage photos through `next/image`. The Windows issue doesn't apply (Vercel runs Linux). The request forgeries need a custom server or a rewrite to a variable host, and the site has neither. **Follow-up 1.** |
-| `sharp` 0.34.5 (inside `next`)                                       | High: image library (libvips, libheif, librsvg) issues                                                                                                                                                       | Through Next's image optimiser. The app's own `sharp` is 0.35.5, already fixed. **Fixed by follow-up 1.**                                                                                                                                                                                                    |
-| `postcss`, `nanoid`, `browserslist`, `source-map-js` (inside `next`) | High: file read, memory and denial-of-service issues                                                                                                                                                         | No: they run while the site is built, on our own files, not on the live site. Updating Next.js picks up newer versions.                                                                                                                                                                                      |
-| `zod` 3.24.2                                                         | High: memory use when validating oversized lists                                                                                                                                                             | In principle, through Server Action input. Next.js's 1 MB request limit keeps lists small. The fix exists only in `zod` 4. **Follow-up 9.**                                                                                                                                                                  |
-| `ws` 8.18.1 (inside Supabase's client)                               | High: denial of service in a WebSocket client                                                                                                                                                                | No: the Platform never opens a Supabase Realtime connection. **Follow-up 10.**                                                                                                                                                                                                                               |
+**Update, 29 November 2026 (follow-up 1 done):** `next` and
+`eslint-config-next` moved from 15.5.20 to 15.5.29. `pnpm audit --prod` went
+from 38 findings (3 critical, 15 high, 15 moderate, 5 low) to 18 (no
+critical, 8 high, 5 moderate, 5 low). No finding in `next` itself or in a
+`sharp` bundled with it is left. The 8 high are the build-time tools inside
+`next` (6), `zod` (1) and `ws` (1) in the table below. The table shows what
+was found on 28 November, with each row's state today:
+
+| Package (version)                                                    | Findings                                                                                                                                                                                                     | Reachable on the live site?                                                                                                                                                                                                                                         |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `next` 15.5.20                                                       | **Critical:** remote code execution in the image optimiser (SVG, AVIF). **Critical:** remote code execution on Windows servers. **High:** Server Action denial of service; two server-side request forgeries | Was yes, for the image optimiser and the Server Action denial of service. The Windows issue didn't apply (Vercel runs Linux), and the request forgeries needed a custom server or a rewrite to a variable host. **Fixed: 15.5.29 (follow-up 1, 29 November 2026).** |
+| `sharp` 0.34.5 (inside `next`)                                       | High: image library (libvips, libheif, librsvg) issues                                                                                                                                                       | Was through Next's image optimiser. **Fixed:** Next.js 15.5.29 no longer brings its own `sharp`; the only `sharp` now is the app's own 0.35.5, already fixed.                                                                                                       |
+| `postcss`, `nanoid`, `browserslist`, `source-map-js` (inside `next`) | High: file read, memory and denial-of-service issues                                                                                                                                                         | No: they run while the site is built, on our own files, not on the live site. Still listed after the update: Next.js 15.5.29 keeps the same versions (`postcss` 8.4.31).                                                                                            |
+| `zod` 3.24.2                                                         | High: memory use when validating oversized lists                                                                                                                                                             | In principle, through Server Action input. Next.js's 1 MB request limit keeps lists small. The fix exists only in `zod` 4. **Follow-up 9.**                                                                                                                         |
+| `ws` 8.18.1 (inside Supabase's client)                               | High: denial of service in a WebSocket client                                                                                                                                                                | No: the Platform never opens a Supabase Realtime connection. **Follow-up 10.**                                                                                                                                                                                      |
 
 The other 2 critical and 36 high findings are in development and test tools.
 None of them is part of the live site: they run only on developers' machines
@@ -462,7 +471,7 @@ and in CI, on the project's own files (follow-up 11).
 Highest risk first. None was changed in this review: each needs a dependency
 upgrade, a dashboard setting, or a decision.
 
-### 1. Update Next.js: high
+### 1. Update Next.js: high (done)
 
 - **Risk:** Next.js 15.5.20 has published critical issues:
   - remote code execution through its image optimiser;
@@ -475,6 +484,14 @@ upgrade, a dashboard setting, or a decision.
 - **Fix:** upgrade `next` and `eslint-config-next` to the latest 15.5 patch
   release (15.5.28 or later), then run the full test suite and e2e. Do this
   before launch.
+
+- **Done on 29 November 2026:** `next` and `eslint-config-next` 15.5.29.
+  `pnpm audit --prod` before: 38 findings (3 critical, 15 high, 15 moderate,
+  5 low). After: 18 (no critical, 8 high, 5 moderate, 5 low), none of them in
+  `next` itself or a `sharp` bundled with it. The tests, the build, the
+  secret scan and e2e passed, and the security headers, sign-in redirects,
+  image host limit, development routes and PayMongo signature check were
+  rechecked on a production build. No code change was needed.
 
 ### 2. Switch off, then remove, the temporary password sign-in: medium
 
