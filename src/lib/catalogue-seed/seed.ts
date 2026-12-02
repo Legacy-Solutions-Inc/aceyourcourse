@@ -9,7 +9,7 @@ import { accessPassToRow, contentToRows } from "@/services/content.rows";
 import { sampleContent } from "@/services/mock/content";
 import { sampleCourses } from "@/services/mock/courses";
 import { courseToRow } from "@/services/courses.rows";
-import { sampleAccessPasses, sampleBetaTesters } from "@/services/mock/members";
+import { sampleAccessPasses, sampleAgreements, sampleBetaTesters } from "@/services/mock/members";
 import { samplePlans } from "@/services/mock/plans";
 import { sampleStaff } from "@/services/mock/staff";
 
