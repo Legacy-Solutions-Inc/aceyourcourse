@@ -18,6 +18,7 @@ import type {
   ReviewerPdfUpload,
 } from "@/services/content.types";
 import type { CatalogueSeed } from "@/services/catalogue.schema";
+import type { LessonState } from "@/services/courses.types";
 import { getSampleStore, resetSampleStore } from "@/services/mock/sample-store";
 import type { ContentFiles, ReviewerPdfFiles } from "@/services/uploads";
 import { sampleContentFiles, sampleReviewerPdfFiles } from "@/services/uploads.mock";
@@ -151,6 +152,24 @@ export interface AdminArm {
    * behind the seam's back (ticket 19): what deleting an account must empty.
    */
   memberRecords(userId: string): Promise<MemberRecordCounts>;
+  /**
+   * Sets a Lesson's state behind the seam's back, with a video to match
+   * (lessonVideoFor): none for "no-video", a test video otherwise, with a
+   * length once it's ready (draft or published), and no replacement.
+   */
+  setLessonState(id: string, state: LessonState): Promise<void>;
+}
+
+/** Pure: a Lesson's video fields to go with a state set behind the seam's back. */
+export function lessonVideoFor(id: string, state: LessonState) {
+  const ready = state === "draft" || state === "published";
+  return {
+    state,
+    videoId: state === "no-video" ? null : `test-video-${id.slice(0, 8)}`,
+    videoSeconds: ready ? 600 : null,
+    replacementVideoId: null,
+    replacementState: null,
+  };
 }
 
 /** Pure: Card Marks by card, then Member. */
@@ -158,6 +177,10 @@ export const byCardAndMember = (marks: CardMark[]) =>
   [...marks].sort((a, b) => a.cardId.localeCompare(b.cardId) || a.userId.localeCompare(b.userId));
 
 /** Pure: Reviewer PDF pages viewed by Member, then Reviewer PDF, then page. */
+/** Lesson progress records in a fixed order, by Member then Lesson, to compare the arms (ticket 04). */
+export const byMemberAndLesson = <T extends { userId: string; lessonId: string }>(records: T[]) =>
+  records.sort((a, b) => a.userId.localeCompare(b.userId) || a.lessonId.localeCompare(b.lessonId));
+
 export const byMemberAndPage = (views: ReviewerPageView[]) =>
   [...views].sort(
     (a, b) =>
@@ -295,8 +318,16 @@ export const SAMPLE_ARM: AdminArm = {
       quizAttempts: mine(store.quizAttempts),
       reviewerPageViews: mine(store.reviewerPageViews),
       readerPositions: mine(store.readerPositions),
+      courseOwnerships: mine(store.courseOwnerships),
+      lessonProgress: mine(store.lessonProgress),
       privacyRequests: mine(store.privacyRequests),
     };
+  },
+  setLessonState: async (id, state) => {
+    const store = getSampleStore();
+    store.lessons = store.lessons.map((lesson) =>
+      lesson.id === id ? { ...lesson, ...lessonVideoFor(id, state) } : lesson,
+    );
   },
   breakStaffActivity: async () => {
     const store = getSampleStore();

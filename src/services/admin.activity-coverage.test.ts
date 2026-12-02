@@ -11,11 +11,13 @@ import type { AdminService } from "@/services/admin";
 import type { AdminResult, StaffActor } from "@/services/admin.types";
 import type { CatalogueSeed } from "@/services/catalogue.schema";
 import { sampleContentId, sampleTopicId } from "@/services/mock/content";
+import { sampleCourseId, sampleLessonId, sampleModuleId } from "@/services/mock/courses";
 import { samplePlanId } from "@/services/mock/plans";
 import { hashDeviceToken } from "@/lib/member-app/device-token";
 import type { Order } from "@/lib/payments/order-ledger";
 import { createFakeAuthAdmin } from "@/services/auth-admin.fake";
 import { createFakeRenderer } from "@/services/page-images.fake";
+import { createFakeVideoService } from "@/services/video.fake";
 
 import {
   SAVES,
@@ -74,6 +76,7 @@ const NOTED_ORDER: Order = {
   userId: null,
   examCode: "CE",
   planId: CE_30_PLAN,
+  courseId: null,
   planName: "CE All-Access",
   days: 30,
   priceCentavos: 49_900,
@@ -88,6 +91,7 @@ const NOTED_ORDER: Order = {
   paidAt: null,
   statusChangedAt: new Date().toISOString(),
   paidWithoutAccount: false,
+  paidAlreadyOwned: false,
 };
 
 /** Bea's Paid Order, whose official invoice she has asked for (ticket 08). */
@@ -157,6 +161,13 @@ const READS = [
   "getOrderForAdmin",
   // The Staff Activity list itself (Phase 4, ticket 15): reading it records nothing.
   "listStaffActivity",
+  // The Course builder's list and one Course (Phase 5, ticket 01).
+  "listCoursesForAdmin",
+  "getCourseForAdmin",
+  // Plans & prices → One-time purchases (ticket 06).
+  "listOneTimePurchases",
+  // The Lesson editor's preview: a playback pass, nothing saved (ticket 02).
+  "previewLessonVideo",
 ] as const satisfies readonly (keyof AdminService)[];
 
 /**
@@ -339,7 +350,223 @@ async function withPlacedReviewerPdf(seam: AdminService, arm: AdminArm) {
   if (!placed.ok) throw new Error("The Reviewer PDF wasn't placed");
 }
 
+/** The sample PSAD Masterclass: 2 Modules, its first with 2 Lessons (Phase 5, ticket 01). */
+const PSAD_COURSE = sampleCourseId("PSAD Masterclass");
+const PSAD_STEEL = sampleModuleId("PSAD Masterclass", "Steel design");
+const PSAD_BEAMS = sampleLessonId("PSAD Masterclass", "Reinforced concrete", "Beams in flexure");
+const NO_SUCH_COURSE = "6e3d2c1b-0a9f-4e8d-9c7b-6a5f4e3d2c1b";
+/** The video service the Lesson video writes are given, and the upload one starts (ticket 02). */
+const videos = createFakeVideoService({ processingMs: 0 });
+const upload = { video: "" };
+const VIDEO_FILE = { id: PSAD_BEAMS, name: "beams.mp4", type: "video/mp4", size: 1024 };
+
+/** Starts "Replace video" on PSAD's first Lesson, keeping the new video's id. */
+async function startUpload(seam: AdminService) {
+  const started = await seam.startLessonUpload(EDITOR, VIDEO_FILE, videos);
+  if (!started.ok) throw new Error(`No upload: ${JSON.stringify(started.error)}`);
+  upload.video = started.value.videoId;
+}
+const NEW_COURSE = {
+  title: "Steel Lectures",
+  description: "",
+  exam: "CE",
+  subject: "PSAD",
+  cover: null,
+};
+
+/** An empty Module at the end of PSAD Masterclass, made through the seam. */
+const madeModule = { id: "" };
+async function withEmptyModule(seam: AdminService) {
+  const made = await seam.createCourseModule(EDITOR, { course: PSAD_COURSE, title: "Timber" });
+  if (!made.ok) throw new Error("The Module wasn't made");
+  madeModule.id = made.value.id;
+}
+
 const WRITES: Record<string, Write> = {
+  // The Course builder (Phase 5, ticket 01).
+  createCourse: {
+    actor: EDITOR,
+    entity: "course",
+    entityId: null,
+    saves: (seam, actor) => seam.createCourse(actor, NEW_COURSE),
+    refused: (seam, actor) => seam.createCourse(actor, { ...NEW_COURSE, title: " " }),
+    refusal: "invalid",
+  },
+  updateCourse: {
+    actor: EDITOR,
+    entity: "course",
+    entityId: PSAD_COURSE,
+    saves: (seam, actor) =>
+      seam.updateCourse(actor, { ...NEW_COURSE, id: PSAD_COURSE, title: "PSAD Masterclass II" }),
+    refused: (seam, actor) => seam.updateCourse(actor, { ...NEW_COURSE, id: NO_SUCH_COURSE }),
+    refusal: "not-found",
+  },
+  setCourseVisibility: {
+    actor: EDITOR,
+    entity: "course",
+    entityId: PSAD_COURSE,
+    // The sample Courses are Visible (ticket 02): hiding one saves.
+    saves: (seam, actor) => seam.setCourseVisibility(actor, PSAD_COURSE, false),
+    refused: (seam, actor) => seam.setCourseVisibility(actor, NO_SUCH_COURSE, true),
+    refusal: "not-found",
+  },
+  // Selling a Course, Owners only (ticket 06).
+  setCourseAccess: {
+    actor: OWNER,
+    entity: "course",
+    entityId: PSAD_COURSE,
+    saves: (seam, actor) => seam.setCourseAccess(actor, { id: PSAD_COURSE, access: "included" }),
+    refused: (seam, actor) =>
+      seam.setCourseAccess(actor, { id: NO_SUCH_COURSE, access: "included" }),
+    refusal: "not-found",
+  },
+  setCoursePrice: {
+    actor: OWNER,
+    entity: "course",
+    entityId: PSAD_COURSE,
+    saves: (seam, actor) => seam.setCoursePrice(actor, { id: PSAD_COURSE, price: "1999" }),
+    refused: (seam, actor) => seam.setCoursePrice(actor, { id: PSAD_COURSE, price: "0" }),
+    refusal: "invalid",
+  },
+  setCourseOnSale: {
+    actor: OWNER,
+    entity: "course",
+    entityId: PSAD_COURSE,
+    saves: (seam, actor) => seam.setCourseOnSale(actor, { id: PSAD_COURSE, onSale: false }),
+    refused: (seam, actor) => seam.setCourseOnSale(actor, { id: NO_SUCH_COURSE, onSale: false }),
+    refusal: "not-found",
+  },
+  deleteCourse: {
+    actor: EDITOR,
+    entity: "course",
+    entityId: PSAD_COURSE,
+    saves: (seam, actor) => seam.deleteCourse(actor, PSAD_COURSE, videos),
+    refused: (seam, actor) => seam.deleteCourse(actor, NO_SUCH_COURSE, videos),
+    refusal: "not-found",
+  },
+  createCourseModule: {
+    actor: EDITOR,
+    entity: "course-module",
+    entityId: null,
+    saves: (seam, actor) =>
+      seam.createCourseModule(actor, { course: PSAD_COURSE, title: "Timber" }),
+    refused: (seam, actor) => seam.createCourseModule(actor, { course: PSAD_COURSE, title: "" }),
+    refusal: "invalid",
+  },
+  renameCourseModule: {
+    actor: EDITOR,
+    entity: "course-module",
+    entityId: PSAD_STEEL,
+    saves: (seam, actor) => seam.renameCourseModule(actor, { id: PSAD_STEEL, title: "Steel" }),
+    refused: (seam, actor) =>
+      seam.renameCourseModule(actor, { id: NO_SUCH_COURSE, title: "Steel" }),
+    refusal: "not-found",
+  },
+  moveCourseModule: {
+    actor: EDITOR,
+    entity: "course-module",
+    entityId: PSAD_STEEL,
+    saves: (seam, actor) => seam.moveCourseModule(actor, PSAD_STEEL, "up"),
+    refused: (seam, actor) => seam.moveCourseModule(actor, NO_SUCH_COURSE, "up"),
+    refusal: "not-found",
+  },
+  deleteCourseModule: {
+    actor: EDITOR,
+    entity: "course-module",
+    entityId: null,
+    setUp: withEmptyModule,
+    saves: (seam, actor) => seam.deleteCourseModule(actor, madeModule.id),
+    refused: (seam, actor) => seam.deleteCourseModule(actor, NO_SUCH_COURSE),
+    refusal: "not-found",
+  },
+  createLesson: {
+    actor: EDITOR,
+    entity: "lesson",
+    entityId: null,
+    saves: (seam, actor) => seam.createLesson(actor, { module: PSAD_STEEL, title: "Columns" }),
+    refused: (seam, actor) => seam.createLesson(actor, { module: PSAD_STEEL, title: " " }),
+    refusal: "invalid",
+  },
+  updateLesson: {
+    actor: EDITOR,
+    entity: "lesson",
+    entityId: PSAD_BEAMS,
+    saves: (seam, actor) =>
+      seam.updateLesson(actor, { id: PSAD_BEAMS, title: "Beams", notes: "", freePreview: true }),
+    refused: (seam, actor) =>
+      seam.updateLesson(actor, {
+        id: NO_SUCH_COURSE,
+        title: "Beams",
+        notes: "",
+        freePreview: true,
+      }),
+    refusal: "not-found",
+  },
+  moveLesson: {
+    actor: EDITOR,
+    entity: "lesson",
+    entityId: PSAD_BEAMS,
+    saves: (seam, actor) => seam.moveLesson(actor, PSAD_BEAMS, "down"),
+    refused: (seam, actor) => seam.moveLesson(actor, NO_SUCH_COURSE, "down"),
+    refusal: "not-found",
+  },
+  moveLessonToModule: {
+    actor: EDITOR,
+    entity: "lesson",
+    entityId: PSAD_BEAMS,
+    saves: (seam, actor) => seam.moveLessonToModule(actor, { id: PSAD_BEAMS, module: PSAD_STEEL }),
+    refused: (seam, actor) =>
+      seam.moveLessonToModule(actor, { id: PSAD_BEAMS, module: NO_SUCH_COURSE }),
+    refusal: "not-found",
+  },
+  setLessonPublished: {
+    actor: EDITOR,
+    entity: "lesson",
+    entityId: PSAD_BEAMS,
+    setUp: async (seam, arm) => {
+      await arm.setLessonState(PSAD_BEAMS, "draft");
+    },
+    saves: (seam, actor) => seam.setLessonPublished(actor, PSAD_BEAMS, true),
+    refused: (seam, actor) => seam.setLessonPublished(actor, NO_SUCH_COURSE, true),
+    refusal: "not-found",
+  },
+  deleteLesson: {
+    actor: EDITOR,
+    entity: "lesson",
+    entityId: PSAD_BEAMS,
+    saves: (seam, actor) => seam.deleteLesson(actor, PSAD_BEAMS, videos),
+    refused: (seam, actor) => seam.deleteLesson(actor, NO_SUCH_COURSE, videos),
+    refusal: "not-found",
+  },
+  startLessonUpload: {
+    actor: EDITOR,
+    entity: "lesson",
+    entityId: PSAD_BEAMS,
+    saves: (seam, actor) => seam.startLessonUpload(actor, VIDEO_FILE, videos),
+    refused: (seam, actor) =>
+      seam.startLessonUpload(actor, { ...VIDEO_FILE, name: "beams.avi" }, videos),
+    refusal: "invalid",
+  },
+  finishLessonUpload: {
+    actor: EDITOR,
+    entity: "lesson",
+    entityId: PSAD_BEAMS,
+    setUp: (seam) => startUpload(seam),
+    saves: (seam, actor) =>
+      seam.finishLessonUpload(actor, { id: PSAD_BEAMS, video: upload.video, outcome: "sent" }),
+    refused: (seam, actor) =>
+      seam.finishLessonUpload(actor, { id: NO_SUCH_COURSE, video: "v", outcome: "sent" }),
+    refusal: "not-found",
+  },
+  checkLessonVideo: {
+    actor: EDITOR,
+    entity: "lesson",
+    entityId: PSAD_BEAMS,
+    setUp: (seam) => startUpload(seam),
+    saves: (seam, actor) => seam.checkLessonVideo(actor, PSAD_BEAMS, videos),
+    refused: (seam, actor) => seam.checkLessonVideo(actor, NO_SUCH_COURSE, videos),
+    refusal: "not-found",
+  },
   inviteStaff: {
     actor: OWNER,
     entity: "invite",
@@ -453,6 +680,32 @@ const WRITES: Record<string, Write> = {
     setUp: async (_seam, arm) => {
       await arm.member.getOrCreateMember(BEA);
       await arm.putAccessPass({ userId: BEA.userId, examCode: "CE", endsAt: inDays(30) });
+    },
+  },
+  // Give and remove a Course by hand (Phase 5, ticket 07).
+  giveCourse: {
+    actor: OWNER,
+    entity: "course-ownership",
+    entityId: `${BEA.userId}:${PSAD_COURSE}`,
+    saves: (seam, actor) => seam.giveCourse(actor, { userId: BEA.userId, courseId: PSAD_COURSE }),
+    refused: (seam, actor) =>
+      seam.giveCourse(actor, { userId: BEA.userId, courseId: NO_SUCH_COURSE }),
+    refusal: "invalid",
+    setUp: async (_seam, arm) => {
+      await arm.member.getOrCreateMember(BEA);
+    },
+  },
+  removeCourse: {
+    actor: OWNER,
+    entity: "course-ownership",
+    entityId: `${BEA.userId}:${PSAD_COURSE}`,
+    saves: (seam, actor) => seam.removeCourse(actor, { userId: BEA.userId, courseId: PSAD_COURSE }),
+    refused: (seam, actor) =>
+      seam.removeCourse(actor, { userId: BEA.userId, courseId: NO_SUCH_COURSE }),
+    refusal: "invalid",
+    setUp: async (seam, arm) => {
+      await arm.member.getOrCreateMember(BEA);
+      await seam.giveCourse(OWNER, { userId: BEA.userId, courseId: PSAD_COURSE });
     },
   },
   // Carry out a Privacy Request (ticket 19). The Supabase User goes through the fake auth admin.

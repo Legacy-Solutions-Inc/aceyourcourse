@@ -24,9 +24,10 @@ const PROGRESS = {
   pages: { viewed: 2, total: 3 },
   quizAverage: 0,
   quizzesTaken: 1,
+  lessons: { done: 1, total: 5 },
   subjects: [],
   weakTopics: [],
-  resume: { deck: null, reviewerPdf: null },
+  resume: { deck: null, reviewerPdf: null, lesson: null },
   streak: {
     current: 1,
     best: 1,
@@ -90,6 +91,7 @@ const DETAIL: AdminMemberDetail = {
       userId: "8f4b1f0e-6c1d-4c8e-9a51-0d6f3a5b7c21",
       examCode: "CE",
       planId: "plan-ce-30",
+      courseId: null,
       planName: "CE All-Access",
       days: 30,
       priceCentavos: 49_900,
@@ -109,6 +111,7 @@ const DETAIL: AdminMemberDetail = {
       paidAt: "2026-11-18T03:44:00.000Z",
       statusChangedAt: "2026-11-18T03:44:00.000Z",
       paidWithoutAccount: false,
+      paidAlreadyOwned: false,
     },
     {
       id: "00000000-0000-4000-8000-000000010001",
@@ -116,6 +119,7 @@ const DETAIL: AdminMemberDetail = {
       userId: "8f4b1f0e-6c1d-4c8e-9a51-0d6f3a5b7c21",
       examCode: "CE",
       planId: "plan-ce-90",
+      courseId: null,
       planName: "CE All-Access",
       days: 90,
       priceCentavos: 129_900,
@@ -135,6 +139,16 @@ const DETAIL: AdminMemberDetail = {
       paidAt: null,
       statusChangedAt: "2026-11-17T03:50:00.000Z",
       paidWithoutAccount: false,
+      paidAlreadyOwned: false,
+    },
+  ],
+  courses: [
+    {
+      courseId: "6a1e2d3c-4b5a-4f6e-8d7c-9b0a1f2e3d4c",
+      title: "PSAD Masterclass",
+      examCode: "CE",
+      since: "2026-11-17T03:50:00.000Z",
+      orderReference: "AYC-10482",
     },
   ],
 };
@@ -150,6 +164,7 @@ const EMPTY: AdminMemberDetail = {
   deviceSwitches: [],
   consents: [],
   orders: [],
+  courses: [],
 };
 
 const section = (name: string) => screen.getByRole("region", { name });
@@ -162,6 +177,10 @@ function renderDetail(detail = DETAIL) {
       exams={[{ code: "CE", name: "Civil Engineering" }]}
       forceSignOut={vi.fn()}
       passActions={{ grant: vi.fn(), extend: vi.fn(), end: vi.fn() }}
+      soldSeparately={[
+        { id: "6a1e2d3c-4b5a-4f6e-8d7c-9b0a1f2e3d4c", title: "PSAD Masterclass", examCode: "CE" },
+      ]}
+      courseActions={{ give: vi.fn(), remove: vi.fn() }}
     />,
   );
 }
@@ -193,6 +212,17 @@ describe("MemberDetail", () => {
     expect(exams[0]).toHaveTextContent("EXAM DATE 24 Apr 2027 · SET BY THE MEMBER");
   });
 
+  it("shows the Courses they own with each one's source (Phase 5, ticket 07)", () => {
+    renderDetail();
+    expect(section("COURSES")).toHaveTextContent("PSAD Masterclass");
+    expect(section("COURSES")).toHaveTextContent("CE · SINCE 17 NOV 2026 · AYC-10482");
+  });
+
+  it("says a Member with no Course has none", () => {
+    renderDetail(EMPTY);
+    expect(section("COURSES")).toHaveTextContent("No Courses.");
+  });
+
   it("shows each Access Pass with its end in Manila, whether it's active, and its grants", () => {
     renderDetail();
     const passes = within(section("ACCESS PASSES")).getAllByRole("listitem", { name: /pass/ });
@@ -216,6 +246,7 @@ describe("MemberDetail", () => {
     expect(progress).toHaveTextContent("CARDS GOT IT1 / 2");
     expect(progress).toHaveTextContent("QUIZ AVERAGE0%1 QUIZ TAKEN");
     expect(progress).toHaveTextContent("PAGES READ2 / 3");
+    expect(progress).toHaveTextContent("LESSONS DONE1 / 5");
     expect(progress).toHaveTextContent("LAST ACTIVE19 Nov 2026");
     expect(progress).toHaveTextContent("STUDY STREAK1 DAY · BEST 1");
   });

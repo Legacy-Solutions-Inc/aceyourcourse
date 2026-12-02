@@ -246,6 +246,55 @@
       "when": 1795651196430,
       "tag": "20261125235956_staff_activity_seq_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1795830173666,
+      "tag": "20261128014253_courses",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1795839212295,
+      "tag": "20261128041332_lesson_videos",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1795845945804,
+      "tag": "20261128060545_course_ownerships",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1795855852943,
+      "tag": "20261128085052_lesson_progress",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1795867659417,
+      "tag": "20261128120739_course_orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1795874636730,
+      "tag": "20261128140356_course_notice_kinds",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1795874653359,
+      "tag": "20261128140413_course_notices",
+      "breakpoints": true
     }
   ]
 }

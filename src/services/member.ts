@@ -11,6 +11,7 @@ import type { PaymentEvent, PaymentsClient } from "@/services/payments.types";
 import { databaseArm } from "@/services/member.db";
 import type { InvoiceRequestInput } from "@/services/member.schema";
 import type { RenewalViewer } from "@/services/renewal.core";
+import type { VideoService } from "@/services/video.types";
 import * as mockImpl from "@/services/member.mock";
 import type {
   ActiveDevice,
@@ -21,6 +22,9 @@ import type {
   CardMarkInput,
   ConsentRecord,
   ContentItem,
+  CourseOpening,
+  CourseShelf,
+  OwnedCourse,
   DeckOpening,
   DeckPositionInput,
   DeviceClaim,
@@ -30,12 +34,18 @@ import type {
   MemberNotice,
   ExpirySweep,
   InvoiceRequestResult,
+  LessonCompleteInput,
+  LessonOpening,
+  LessonPositionInput,
+  LessonRef,
+  LessonSaveResult,
   MemberOrder,
   PaymentAcknowledgement,
   PaymentEventResult,
   MemberUser,
   NewTargetExam,
   PayInput,
+  CoursePayInput,
   PayResult,
   PickableExam,
   PlansExam,
@@ -330,6 +340,77 @@ export interface MemberService {
     access: MemberAccess,
   ): Promise<StudyResult<ReaderPlace>>;
 
+  // Watching video Courses (Phase 5, ticket 03; spec, Phase 5 planning
+  // decisions → Access and playback, The Courses screen;
+  // course-study.core.ts). Each call takes the signed-in Member's side of the
+  // access decision and decides every Course and Lesson with it, from the
+  // Course as it is now and the Member's own Course Ownership (never anyone
+  // else's). Each is scoped to the User id given.
+
+  /**
+   * The Courses screen's shelf for an Exam: its Subjects in order, and its
+   * Visible Courses plus the Hidden ones the Member owns, oldest first, each
+   * with its counts of Published Lessons and the access decision on its
+   * Lessons that aren't Free Preview. Empty for an Exam that isn't one.
+   */
+  listCourses(userId: string, examCode: string, access: MemberAccess): Promise<CourseShelf>;
+  /**
+   * Billing's "Your Courses" (ticket 07): every Course the Member owns, their
+   * own Course Ownerships only, oldest first, each with its title, Exam,
+   * since when, and its source (the Paid Order's reference, or null when an
+   * Owner gave it).
+   */
+  listOwnedCourses(userId: string): Promise<OwnedCourse[]>;
+  /**
+   * A Course's page: its Modules with Published Lessons, each Lesson with its
+   * length and whether the Member can play it. A locked Course opens too
+   * (only its Free Preview Lessons play). Refused for the gate, the device,
+   * or a Hidden Course the Member doesn't own ("unavailable"); not found for
+   * an id that isn't a Course's.
+   */
+  openCourse(userId: string, courseId: string, access: MemberAccess): Promise<CourseOpening>;
+  /**
+   * A Lesson, with its Course's outline. Only once the access decision allows
+   * it does it ask `video` for a playback pass, drawing the Member's own
+   * email and short Member ID across the video; with no video service the
+   * player says so. Refused, asking for no pass, when the decision refuses
+   * (locked, expired, Unpublished or Hidden, the device, the gate); not found
+   * for an id that isn't a Lesson's, or a Lesson the named Course doesn't hold.
+   */
+  openLesson(
+    userId: string,
+    ref: LessonRef,
+    access: MemberAccess,
+    video: VideoService | null,
+  ): Promise<LessonOpening>;
+
+  // Watching saves progress (ticket 04; spec, Phase 5 planning decisions →
+  // Watching a Lesson). Each save decides the Lesson with the access
+  // decision first, the Active Device included, and stores nothing when
+  // refused; otherwise it makes the day, in Asia/Manila, a Study Day. Each is
+  // scoped to the User id given: a Member only ever saves and reads their own.
+
+  /**
+   * Saves where the Member is in a Lesson's video (every 10 seconds while
+   * playing, on pause, at the end and on leaving), keeping the furthest point
+   * reached; done once that reaches 90% of the length. Done stays done.
+   * Refused, storing nothing, when the access decision refuses the Lesson (a
+   * replaced device: "Session ended"); out of range for a position below 0
+   * or past its length; not found for an id that isn't a Lesson's. Throws for
+   * a User with no Member record.
+   */
+  saveLessonPosition(
+    userId: string,
+    input: LessonPositionInput,
+    access: MemberAccess,
+  ): Promise<LessonSaveResult>;
+  /** "Mark complete": the Lesson is done, for good. Refused and not found like saveLessonPosition. */
+  completeLesson(
+    userId: string,
+    input: LessonCompleteInput,
+    access: MemberAccess,
+  ): Promise<LessonSaveResult>;
+
   // Progress (spec, Phase 3 → Progress calculator, Progress storage, Resume,
   // Corrections never cost progress; ticket 15; progress.core.ts). Reads
   // only, with every number from the pure calculator
@@ -343,9 +424,18 @@ export interface MemberService {
    * and Topic's %, cards got, the quiz average, the 3 weakest Topics, the last
    * deck and Reviewer PDF page to continue) and their Study Streak, which is
    * account-wide. Nothing for a code that isn't an Exam's. The Member detail
-   * page (ticket 16) can show the same, per Target Exam.
+   * page (ticket 16) can show the same, per Target Exam. The Lesson counts
+   * and the Lesson to continue (ticket 04) are over the Exam's Courses the
+   * Member can open now, from their own Access Passes and Course Ownerships
+   * (and everything Published for active Staff, when `activeStaff`): a
+   * locked Course, an Unpublished Lesson and progress in a Course whose
+   * access ended aren't counted, and count again once access is renewed.
    */
-  getProgress(userId: string, examCode: string): Promise<MemberProgress>;
+  getProgress(
+    userId: string,
+    examCode: string,
+    options?: { activeStaff?: boolean },
+  ): Promise<MemberProgress>;
   /** The Library's read: each of the Exam's Topics' % done for the Member, by Topic id. */
   getTopicPercents(userId: string, examCode: string): Promise<TopicPercents>;
 
@@ -444,6 +534,19 @@ export interface MemberService {
    * User id that isn't one.
    */
   payForPlan(userId: string, input: PayInput, client: PaymentsClient | null): Promise<PayResult>;
+  /**
+   * Pay for a Course (Phase 5, ticket 06): a new Pending Order holding the
+   * Course, with its name and price as they are now and no days. Refused,
+   * making nothing, with no payments client, a method that isn't one of the
+   * four, a Course that isn't sold separately, Visible and on sale for an
+   * Exam on the Website ("not-on-sale"), another Exam's than the one posted,
+   * or one this Member owns already ("owned"). Paid grants Course Ownership.
+   */
+  payForCourse(
+    userId: string,
+    input: CoursePayInput,
+    client: PaymentsClient | null,
+  ): Promise<PayResult>;
   /** One of this Member's own Orders by its reference; null for anyone else's, or none. */
   getMemberOrder(userId: string, reference: string): Promise<MemberOrder | null>;
   /**
@@ -544,6 +647,12 @@ export const reviewQuizAttempt = impl.reviewQuizAttempt;
 export const openReviewerPdf = impl.openReviewerPdf;
 export const readReviewerPage = impl.readReviewerPage;
 export const saveReaderPosition = impl.saveReaderPosition;
+export const listCourses = impl.listCourses;
+export const listOwnedCourses = impl.listOwnedCourses;
+export const openCourse = impl.openCourse;
+export const openLesson = impl.openLesson;
+export const saveLessonPosition = impl.saveLessonPosition;
+export const completeLesson = impl.completeLesson;
 export const getProgress = impl.getProgress;
 export const getTopicPercents = impl.getTopicPercents;
 export const listNotices = impl.listNotices;
@@ -555,6 +664,7 @@ export const requestPrivacy = impl.requestPrivacy;
 export const listMemberPlans = impl.listMemberPlans;
 export const listExamsOnSale = impl.listExamsOnSale;
 export const payForPlan = impl.payForPlan;
+export const payForCourse = impl.payForCourse;
 export const getMemberOrder = impl.getMemberOrder;
 export const listMemberOrders = impl.listMemberOrders;
 export const getPaymentAcknowledgement = impl.getPaymentAcknowledgement;

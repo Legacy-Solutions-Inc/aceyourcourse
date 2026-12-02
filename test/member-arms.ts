@@ -6,12 +6,14 @@ import * as sampleArm from "@/services/member.mock";
 import type { AccessPass, CardMark, QuizAttempt, ReviewerPageView } from "@/services/content.types";
 import type { ConsentRecord, DeviceSwitch, Member, PrivacyRequest } from "@/services/member.types";
 import type { CatalogueSeed } from "@/services/catalogue.schema";
+import type { CourseOwnership, LessonProgress } from "@/services/courses.types";
 import { getSampleStore, resetSampleStore } from "@/services/mock/sample-store";
 
 import {
   type AdminArm,
   SAMPLE_ARM as ADMIN_SAMPLE_ARM,
   byCardAndMember,
+  byMemberAndLesson,
   byMemberAndPage,
 } from "./admin-arms";
 import { sampleActor } from "./admin-inputs";
@@ -53,6 +55,10 @@ export interface MemberArm {
   deviceSwitches(): Promise<DeviceSwitch[]>;
   /** Gives a Member an Access Pass behind the seam's back, as a grant (ticket 17) will. */
   putAccessPass(pass: AccessPass): Promise<void>;
+  /** Gives a Member Course Ownership behind the seam's back, as buying or giving (tickets 06, 07) will. */
+  putCourseOwnership(ownership: CourseOwnership): Promise<void>;
+  /** Every Course Ownership as stored, in the order it began (Phase 5, ticket 06). */
+  courseOwnerships(): Promise<CourseOwnership[]>;
   /** Uploads a card's back image as the Admin's card form does, and gives the path its save sends. */
   uploadCardImage(bytes: Uint8Array, options?: CardImageUpload): Promise<string>;
   /** Uploads a Reviewer PDF as the Admin's Reviewer PDFs screen does, and gives the path its record claims. */
@@ -63,6 +69,8 @@ export interface MemberArm {
   quizAttempts(): Promise<QuizAttempt[]>;
   /** Every Member's Reviewer PDF pages viewed as stored, by Member, Reviewer PDF and page. */
   pageViews(): Promise<ReviewerPageView[]>;
+  /** Every Member's Lesson progress as stored, by Member then Lesson (Phase 5, ticket 04). */
+  lessonProgress(): Promise<LessonProgress[]>;
   /** Every Privacy Request as stored, open and done, oldest first; null for a deleted Member's. */
   privacyRequests(): Promise<(Omit<PrivacyRequest, "userId"> & { userId: string | null })[]>;
   /** Marks a Privacy Request done behind the seam's back, as an Owner does (ticket 19). */
@@ -100,11 +108,17 @@ const SAMPLE_ARM: MemberArm = {
     const store = getSampleStore();
     store.accessPasses = [...store.accessPasses, structuredClone(pass)];
   },
+  putCourseOwnership: async (ownership) => {
+    const store = getSampleStore();
+    store.courseOwnerships = [...store.courseOwnerships, structuredClone(ownership)];
+  },
+  courseOwnerships: async () => structuredClone(getSampleStore().courseOwnerships),
   uploadCardImage: uploadSampleCardImage,
   uploadReviewerPdf: (bytes) => uploadSampleReviewerPdf(bytes),
   cardMarks: async () => byCardAndMember(structuredClone(getSampleStore().cardMarks)),
   quizAttempts: async () => structuredClone(getSampleStore().quizAttempts),
   pageViews: async () => byMemberAndPage(structuredClone(getSampleStore().reviewerPageViews)),
+  lessonProgress: async () => byMemberAndLesson(structuredClone(getSampleStore().lessonProgress)),
   privacyRequests: async () => structuredClone(getSampleStore().privacyRequests),
   finishPrivacyRequest: async (id) => {
     const store = getSampleStore();

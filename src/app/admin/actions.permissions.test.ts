@@ -19,6 +19,7 @@ import { reviewFormValues } from "@/lib/admin/review-form";
 import { getExamPageForAdmin, planCardImport, planQuizImport } from "@/services/admin";
 import { claimDevice, getOrCreateMember, requestPrivacy } from "@/services/member.mock";
 import { sampleContentId, sampleTopicId } from "@/services/mock/content";
+import { sampleCourseId, sampleLessonId, sampleModuleId } from "@/services/mock/courses";
 import { samplePlanId } from "@/services/mock/plans";
 import { getSampleStore } from "@/services/mock/sample-store";
 
@@ -40,6 +41,7 @@ import { pdfOfPages } from "../../../test/reviewer-pdfs";
 import { uploadSampleReviewerPdf } from "../../../test/reviewer-pdf-uploads";
 
 import * as content from "./(shell)/content/actions";
+import * as courses from "./(shell)/content/courses/actions";
 import * as reviewerPdfs from "./(shell)/content/reviewer-pdfs/actions";
 import * as examPages from "./(shell)/exam-pages/actions";
 import * as products from "./(shell)/products/actions";
@@ -166,6 +168,19 @@ let reviewerPdfUpload: string;
 /** The stamp every record has before anyone saves it. */
 const opened = () => ({ savedAt: getSampleStore().bootedAt });
 
+/** The sample Courses the Course builder's actions save on (Phase 5, ticket 01). */
+const PSAD_COURSE = sampleCourseId("PSAD Masterclass");
+const PSAD_STEEL = sampleModuleId("PSAD Masterclass", "Steel design");
+const PSAD_BEAMS = sampleLessonId("PSAD Masterclass", "Reinforced concrete", "Beams in flexure");
+const SURVEYING_COURSE = sampleCourseId("Surveying & Curves Lectures");
+const SURVEYING_FIRST_LESSON = sampleLessonId(
+  "Surveying & Curves Lectures",
+  "Surveying basics",
+  "Distance and leveling",
+);
+const HPGE_COURSE = sampleCourseId("HPGE Crash Course");
+const EMPTY_MODULE = "7f4e3d2c-1b0a-4f9e-8d7c-6b5a4f3e2d1c";
+
 function find<T extends { id: string }>(list: T[], id: string): T {
   const found = list.find((item) => item.id === id);
   if (!found) throw new Error(`${id} isn't in the sample data`);
@@ -281,6 +296,12 @@ const REGISTRY: Record<string, Record<string, Entry>> = {
         input: { userId: BEA.userId, examCode: "CE", reason: "Mistake" },
       }),
     ),
+    giveMemberCourse: owner(() =>
+      users.giveMemberCourse(IDLE, { input: { userId: BEA.userId, courseId: PSAD_COURSE } }),
+    ),
+    removeMemberCourse: owner(() =>
+      users.removeMemberCourse(IDLE, { input: { userId: BEA.userId, courseId: HPGE_COURSE } }),
+    ),
     deleteAccount: owner(() =>
       users.deleteAccount(IDLE, {
         input: { requestId: requests.deletion, confirmation: LOU.email },
@@ -317,6 +338,13 @@ const REGISTRY: Record<string, Record<string, Entry>> = {
       plans.switchPlanOnSale(IDLE, { input: { id: samplePlanId("CE", 30), onSale: false } }),
     ),
     removePlan: owner(() => plans.removePlan(IDLE, { input: { id: samplePlanId("CE", 180) } })),
+    // One-time purchases (Phase 5, ticket 06).
+    saveCoursePrice: owner(() =>
+      plans.saveCoursePrice(IDLE, { input: { id: PSAD_COURSE, price: "1999" } }),
+    ),
+    switchCourseOnSale: owner(() =>
+      plans.switchCourseOnSale(IDLE, { input: { id: PSAD_COURSE, onSale: false } }),
+    ),
   },
   // Orders & payments (Phase 4, ticket 07).
   "./(shell)/orders/actions.ts": {
@@ -437,6 +465,87 @@ const REGISTRY: Record<string, Record<string, Entry>> = {
         input: { id: REVIEWER_PDF, freePreview: true },
       }),
     ),
+  },
+  "./(shell)/content/courses/actions.ts": {
+    createCourseCoverUpload: staff(() =>
+      courses.createCourseCoverUpload(IDLE, { input: { contentType: "image/png", size: 2048 } }),
+    ),
+    addCourse: staff(() =>
+      courses.addCourse(IDLE, {
+        input: {
+          title: "Steel Lectures",
+          description: "",
+          exam: "CE",
+          subject: "PSAD",
+          cover: null,
+        },
+      }),
+    ),
+    saveCourse: editorSave("staff", courses.saveCourse, () => ({
+      id: PSAD_COURSE,
+      title: "PSAD Masterclass II",
+      description: "",
+      exam: "CE",
+      subject: "PSAD",
+      cover: null,
+    })),
+    saveCourseVisibility: staff(() =>
+      courses.saveCourseVisibility(IDLE, { input: { course: SURVEYING_COURSE, visible: true } }),
+    ),
+    // How Members get a Course: Owners only (ticket 06).
+    saveCourseAccess: owner(() =>
+      courses.saveCourseAccess(IDLE, { input: { id: PSAD_COURSE, access: "included" } }),
+    ),
+    removeCourse: staff(() => courses.removeCourse(IDLE, { input: { id: PSAD_COURSE } })),
+    addCourseModule: staff(() =>
+      courses.addCourseModule(IDLE, { input: { course: PSAD_COURSE, title: "Timber" } }),
+    ),
+    saveCourseModuleTitle: editorSave("staff", courses.saveCourseModuleTitle, () => ({
+      id: PSAD_STEEL,
+      title: "Steel",
+    })),
+    moveCourseModuleInCourse: staff(() =>
+      courses.moveCourseModuleInCourse(IDLE, { input: { id: PSAD_STEEL, direction: "up" } }),
+    ),
+    removeCourseModule: staff(() =>
+      courses.removeCourseModule(IDLE, { input: { id: EMPTY_MODULE } }),
+    ),
+    addLesson: staff(() =>
+      courses.addLesson(IDLE, { input: { module: PSAD_STEEL, title: "Columns" } }),
+    ),
+    saveLesson: editorSave("staff", courses.saveLesson, () => ({
+      id: PSAD_BEAMS,
+      title: "Beams",
+      notes: "",
+      freePreview: true,
+    })),
+    moveLessonInModule: staff(() =>
+      courses.moveLessonInModule(IDLE, { input: { id: PSAD_BEAMS, direction: "down" } }),
+    ),
+    moveLessonToOtherModule: staff(() =>
+      courses.moveLessonToOtherModule(IDLE, { input: { id: PSAD_BEAMS, module: PSAD_STEEL } }),
+    ),
+    saveLessonPublished: staff(() =>
+      courses.saveLessonPublished(IDLE, { input: { id: PSAD_BEAMS, published: true } }),
+    ),
+    removeLesson: staff(() =>
+      courses.removeLesson(IDLE, { input: { id: PSAD_BEAMS, confirm: "DELETE" } }),
+    ),
+    // Lesson videos (ticket 02): only Staff get upload permission and a preview's pass.
+    createLessonUpload: staff(() =>
+      courses.createLessonUpload(IDLE, {
+        input: { id: PSAD_BEAMS, name: "beams.mp4", type: "video/mp4", size: 1024 },
+      }),
+    ),
+    saveLessonUploadOutcome: staff(() =>
+      courses.saveLessonUploadOutcome(IDLE, {
+        input: { id: PSAD_BEAMS, video: "fake-video-1", outcome: "sent" },
+      }),
+    ),
+    checkLessonVideoStatus: staff(() =>
+      courses.checkLessonVideoStatus(IDLE, { input: { id: PSAD_BEAMS } }),
+    ),
+    previewLesson: staff(() => courses.previewLesson(IDLE, { input: { id: PSAD_BEAMS } })),
   },
   "./(shell)/products/actions.ts": {
     setProductFlag: staff(() =>
@@ -639,6 +748,19 @@ beforeEach(async () => {
       failure: null,
     },
   };
+  // The sample Courses (Phase 5, tickets 01 and 02): a Lesson whose ready
+  // video is unpublished, to publish, and an empty Module to delete.
+  store.lessons = store.lessons.map((lesson) =>
+    lesson.id === PSAD_BEAMS
+      ? { ...lesson, state: "draft" }
+      : lesson.id === SURVEYING_FIRST_LESSON
+        ? { ...lesson, state: "published" }
+        : lesson,
+  );
+  store.courseModules = [
+    ...store.courseModules,
+    { id: EMPTY_MODULE, courseId: HPGE_COURSE, position: 3, title: "Empty" },
+  ];
   // A Member signed in to the Member App on one device, with a CE pass for 30 more days.
   await getOrCreateMember(BEA);
   await claimDevice(BEA.userId, {
@@ -653,6 +775,11 @@ beforeEach(async () => {
       endsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
     },
   ];
+  // The HPGE Crash Course, given her by an Owner, to remove (Phase 5, ticket 07).
+  store.courseOwnerships = [
+    ...store.courseOwnerships,
+    { userId: BEA.userId, courseId: HPGE_COURSE, since: store.bootedAt, orderId: null },
+  ];
   // Bea's Pending Order, made at boot, so its note's stamp is the one opened() gives (ticket 07).
   store.orders = [
     ...store.orders,
@@ -662,6 +789,7 @@ beforeEach(async () => {
       userId: BEA.userId,
       examCode: "CE",
       planId: samplePlanId("CE", 30),
+      courseId: null,
       planName: "CE All-Access",
       days: 30,
       priceCentavos: 49_900,
@@ -676,6 +804,7 @@ beforeEach(async () => {
       paidAt: null,
       statusChangedAt: store.bootedAt,
       paidWithoutAccount: false,
+      paidAlreadyOwned: false,
     },
   ];
   // An Invoice Request on it, for "Mark invoice sent" (ticket 08); only the Guard is under test here.

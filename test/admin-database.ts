@@ -34,6 +34,7 @@ import {
   byId,
   byQuizAndPosition,
   byReference,
+  lessonVideoFor,
 } from "./admin-arms";
 import {
   type CardImageUpload,
@@ -287,8 +288,16 @@ export const DATABASE_ARM: AdminArm = {
       quizAttempts: await count(schema.quizAttempts),
       reviewerPageViews: await count(schema.reviewerPageViews),
       readerPositions: await count(schema.readerPositions),
+      courseOwnerships: await count(schema.courseOwnerships),
+      lessonProgress: await count(schema.lessonProgress),
       privacyRequests: await count(schema.privacyRequests),
     };
+  },
+  setLessonState: async (id, state) => {
+    await getDb()
+      .update(schema.lessons)
+      .set(lessonVideoFor(id, state))
+      .where(eq(schema.lessons.id, id));
   },
   // A trigger that refuses every Staff Activity row: the save's last write.
   // The database tests run one file at a time, so no other test meets it.

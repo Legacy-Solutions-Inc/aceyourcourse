@@ -36,6 +36,13 @@ import {
   QUESTION_TEXT_LIMITS,
   QUIZ_CHOICES,
 } from "@/lib/quizzes/quiz-rules";
+import {
+  COURSE_DESCRIPTION_MAX,
+  COURSE_TITLE_MAX,
+  LESSON_NOTES_MAX,
+  LESSON_TITLE_MAX,
+  MODULE_TITLE_MAX,
+} from "@/lib/courses/course-rules";
 import { FAQ_GROUPS, PRODUCT_FORMATS, SITE_PAGES } from "@/services/catalogue.schema";
 import type { AboutContent, Marketplace } from "@/services/catalogue.types";
 import {
@@ -43,6 +50,7 @@ import {
   CONTENT_VISIBILITIES,
   REVIEWER_PDF_STATUSES,
 } from "@/services/content.types";
+import { COURSE_ACCESS, LESSON_REPLACEMENT_STATES, LESSON_STATES } from "@/services/courses.types";
 import { NOTICE_KINDS } from "@/services/member.types";
 
 /**
@@ -1162,9 +1170,11 @@ export const paymentMethod = pgEnum("payment_method", PAYMENT_METHODS);
 
 /**
  * The Orders (Phase 4, ticket 03; spec, Phase 4 → Order ledger, References;
- * CONTEXT.md → Order): one Member's attempt to buy one Plan, made Pending at
- * every Pay click. The Plan's name, days and price are copied at Pay, so a
- * later change to the Plan never touches the Order. `reference` comes from
+ * CONTEXT.md → Order): one Member's attempt to buy one Plan, or one Course
+ * (Phase 5, ticket 06), made Pending at every Pay click. The Plan's name,
+ * days and price (a Course's name and price) are copied at Pay, so a later
+ * change to the Plan or Course never touches the Order. A Course that has
+ * had an Order can't be deleted (the restrict on course_id). `reference` comes from
  * order_reference_seq ("AYC-10001" upward, unique; test and live Orders share
  * it). `livemode` is PayMongo's (false for a Test Order and with the payments
  * fake); the checkout and payment ids are PayMongo's (null with the fake).
@@ -1187,11 +1197,15 @@ export const orders = pgTable(
     examCode: text("exam_code")
       .notNull()
       .references(() => exams.code, { onDelete: "restrict", onUpdate: "cascade" }),
-    planId: uuid("plan_id")
-      .notNull()
-      .references(() => plans.id, { onDelete: "restrict" }),
+    // An Order holds one Plan or one Course (Phase 5, ticket 06): exactly one
+    // of plan_id and course_id is set, and a Course Order has no days.
+    planId: uuid("plan_id").references(() => plans.id, { onDelete: "restrict" }),
+    courseId: uuid("course_id").references((): AnyPgColumn => courses.id, {
+      onDelete: "restrict",
+    }),
+    // The Plan's or the Course's name, as it was at Pay.
     planName: text("plan_name").notNull(),
-    days: integer("days").notNull(),
+    days: integer("days"),
     priceCentavos: integer("price_centavos").notNull(),
     method: paymentMethod("method").notNull(),
     status: orderStatus("status").notNull(),
@@ -1212,10 +1226,24 @@ export const orders = pgTable(
     // Its payment landed after the account was deleted, so it granted nothing
     // and an Owner refunds it in PayMongo (ticket 14). Set by the ledger.
     paidWithoutAccount: boolean("paid_without_account").notNull().default(false),
+    // A Course Order paid while its buyer already owned the Course (two tabs,
+    // a late payment): recorded Paid with no grant, so an Owner refunds it in
+    // PayMongo (Phase 5, ticket 06). Set by the ledger.
+    paidAlreadyOwned: boolean("paid_already_owned").notNull().default(false),
   },
   (t) => [
     index("orders_user_id_idx").on(t.userId),
     index("orders_plan_id_idx").on(t.planId),
+    index("orders_course_id_idx").on(t.courseId),
+    check(
+      "orders_one_item",
+      sql`(${t.planId} is not null and ${t.days} is not null and ${t.courseId} is null) or (${t.planId} is null and ${t.days} is null and ${t.courseId} is not null)`,
+    ),
+    // Only a paid Course Order can have been paid while the Course was owned.
+    check(
+      "orders_paid_already_owned_course",
+      sql`not ${t.paidAlreadyOwned} or (${t.courseId} is not null and ${t.paidAt} is not null)`,
+    ),
     uniqueIndex("orders_checkout_id_idx")
       .on(t.checkoutId)
       .where(sql`${t.checkoutId} is not null`),
@@ -1338,10 +1366,12 @@ export const memberNoticeKind = pgEnum("member_notice_kind", NOTICE_KINDS);
 /**
  * Each Member's in-app notices (ticket 17; spec, Phase 3 planning decisions →
  * In-app notices): one per grant, extension or end of an Access Pass, or
- * full refund (Phase 4, ticket 09), in the order made (`seq`), shown as a
- * dismissible banner until `dismissed_at` is set. `ends_at` is the pass's
- * end after the change; `reference` is a refund's Order. Deleting the Member
- * or the Exam deletes their notices. No email is sent.
+ * full refund (Phase 4, ticket 09), or Course given, removed or refunded
+ * (Phase 5, ticket 07), in the order made (`seq`), shown as a dismissible
+ * banner until `dismissed_at` is set. `ends_at` is the pass's end after the
+ * change (a Course's notice: when it was made); `reference` is a refund's
+ * Order; `course_title` is a Course notice's Course. Deleting the Member or
+ * the Exam deletes their notices. No email is sent.
  */
 export const memberNotices = pgTable(
   "member_notices",
@@ -1360,11 +1390,19 @@ export const memberNotices = pgTable(
     dismissedAt: at("dismissed_at"),
     // The refunded Order's reference, for a refund's notice; null for any other.
     reference: text("reference"),
+    // The Course's title as it was then, for a Course's notice (Phase 5,
+    // ticket 07: given, removed or refunded); null for any other.
+    courseTitle: text("course_title"),
   },
   (t) => [
     index("member_notices_user_id_seq_idx").on(t.userId, t.seq),
     index("member_notices_exam_code_idx").on(t.examCode),
     check("member_notices_reference_format", sql`${t.reference} ~ '^AYC-[0-9]{5,}$'`),
+    // Compared as text: the Course kinds are added to the enum in the migration before.
+    check(
+      "member_notices_course_title",
+      sql`(${t.kind}::text like 'course-%') = (${t.courseTitle} is not null)`,
+    ),
   ],
 ).enableRLS();
 
@@ -1443,5 +1481,206 @@ export const privacyRequests = pgTable(
       sql`(${t.status} = 'open' and ${t.doneAt} is null and ${t.doneByEmail} is null and ${t.doneByName} is null)
         or (${t.status} = 'done' and ${t.doneAt} is not null and ${t.doneByEmail} is not null and ${t.doneByName} is not null)`,
     ),
+  ],
+).enableRLS();
+
+// ── Video Courses (Phase 5) ─────────────────────────────────────────────────
+
+export const courseAccess = pgEnum("course_access", COURSE_ACCESS);
+export const lessonState = pgEnum("lesson_state", LESSON_STATES);
+export const lessonReplacementState = pgEnum("lesson_replacement_state", LESSON_REPLACEMENT_STATES);
+
+/**
+ * The video Courses (Phase 5, ticket 01; spec, Phase 5 planning decisions →
+ * A Course): each belongs to one Exam and one of that Exam's Subjects, which
+ * the composite key holds, so a Subject (and so its Exam) with a Course can't
+ * be deleted. Hidden until it has a Published Lesson and Staff make it
+ * Visible. How Members get it is Included in its Exam's All-Access (the
+ * default) or Sold separately, with a one-time price in whole pesos (null
+ * until an Owner sets one) and On sale, which only a priced, separately sold
+ * Course can be; only an Owner changes those (ticket 06). Deleting a Course
+ * deletes its Modules, and so their Lessons. Like every table, RLS is on
+ * with no policies: only the server reads it.
+ */
+export const courses = pgTable(
+  "courses",
+  {
+    id: uuid("id").primaryKey(),
+    examCode: text("exam_code").notNull(),
+    subjectCode: text("subject_code").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    coverSrc: text("cover_src"),
+    visibility: contentVisibility("visibility").notNull().default("hidden"),
+    access: courseAccess("access").notNull().default("included"),
+    priceCentavos: integer("price_centavos"),
+    onSale: boolean("on_sale").notNull().default(false),
+    createdAt: at("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "courses_subject_fk",
+      columns: [t.examCode, t.subjectCode],
+      foreignColumns: [subjects.examCode, subjects.code],
+    })
+      .onDelete("restrict")
+      .onUpdate("cascade"),
+    index("courses_subject_idx").on(t.examCode, t.subjectCode),
+    check(
+      "courses_title_length",
+      sql`char_length(${t.title}) between 1 and ${sql.raw(String(COURSE_TITLE_MAX))}`,
+    ),
+    check("courses_title_trimmed", sql`${t.title} = btrim(${t.title})`),
+    check(
+      "courses_description_length",
+      sql`char_length(${t.description}) <= ${sql.raw(String(COURSE_DESCRIPTION_MAX))}`,
+    ),
+    check("courses_cover_src_present", sql`${t.coverSrc} <> ''`),
+    check(
+      "courses_price_whole_pesos",
+      sql`${t.priceCentavos} between 100 and 9999900 and ${t.priceCentavos} % 100 = 0`,
+    ),
+    check(
+      "courses_on_sale_priced_and_sold_separately",
+      sql`not ${t.onSale} or (${t.access} = 'sold-separately' and ${t.priceCentavos} is not null)`,
+    ),
+  ],
+).enableRLS();
+
+/** Each Course's Modules, in its order (`position`). Deleting the Module deletes its Lessons. */
+export const courseModules = pgTable(
+  "course_modules",
+  {
+    id: uuid("id").primaryKey(),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    title: text("title").notNull(),
+  },
+  (t) => [
+    index("course_modules_course_id_position_idx").on(t.courseId, t.position),
+    check("course_modules_position_positive", sql`${t.position} > 0`),
+    check(
+      "course_modules_title_length",
+      sql`char_length(${t.title}) between 1 and ${sql.raw(String(MODULE_TITLE_MAX))}`,
+    ),
+    check("course_modules_title_trimmed", sql`${t.title} = btrim(${t.title})`),
+  ],
+).enableRLS();
+
+/**
+ * Each Module's Lessons, in its order (`position`): a title, notes shown
+ * under the video (plain text with line breaks), Free Preview, a state, and
+ * its VdoCipher video (ticket 02): the video's id and, once ready, its length
+ * in seconds. "Replace video" on a Lesson with a ready video keeps that one
+ * playing while the new one uploads and processes (`replacement_*`); once
+ * the new one is ready it takes over.
+ */
+export const lessons = pgTable(
+  "lessons",
+  {
+    id: uuid("id").primaryKey(),
+    moduleId: uuid("module_id")
+      .notNull()
+      .references(() => courseModules.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    title: text("title").notNull(),
+    notes: text("notes").notNull().default(""),
+    freePreview: boolean("free_preview").notNull().default(false),
+    state: lessonState("state").notNull().default("no-video"),
+    videoId: text("video_id"),
+    videoSeconds: integer("video_seconds"),
+    replacementVideoId: text("replacement_video_id"),
+    replacementState: lessonReplacementState("replacement_state"),
+  },
+  (t) => [
+    index("lessons_module_id_position_idx").on(t.moduleId, t.position),
+    check("lessons_video_seconds_positive", sql`${t.videoSeconds} > 0`),
+    // Every state but "no video" has a video; a ready one (draft, published) has its length.
+    check("lessons_video_when_state", sql`(${t.state} = 'no-video') = (${t.videoId} is null)`),
+    check(
+      "lessons_length_when_ready",
+      sql`(${t.state} in ('draft', 'published')) = (${t.videoSeconds} is not null)`,
+    ),
+    // A replacement only for a Lesson with a ready video, with its own state.
+    check(
+      "lessons_replacement_when_ready",
+      sql`(${t.replacementVideoId} is null) = (${t.replacementState} is null)
+        and (${t.replacementVideoId} is null or ${t.state} in ('draft', 'published'))`,
+    ),
+    check("lessons_position_positive", sql`${t.position} > 0`),
+    check(
+      "lessons_title_length",
+      sql`char_length(${t.title}) between 1 and ${sql.raw(String(LESSON_TITLE_MAX))}`,
+    ),
+    check("lessons_title_trimmed", sql`${t.title} = btrim(${t.title})`),
+    check(
+      "lessons_notes_length",
+      sql`char_length(${t.notes}) <= ${sql.raw(String(LESSON_NOTES_MAX))}`,
+    ),
+  ],
+).enableRLS();
+
+/**
+ * Each Member's progress in each Lesson (Phase 5, ticket 04; spec, Phase 5
+ * planning decisions → Watching a Lesson, Progress): where its video picks
+ * up and the furthest point reached, in whole seconds, when it was done (at
+ * 90% of its length or by "Mark complete"; it stays done) and when it was
+ * last watched. One row per Member and Lesson, replaced at each save. It's
+ * kept when access ends and when the Lesson is unpublished; deleting the
+ * Lesson or the Member deletes it, and the index on lesson_id serves that
+ * cascade and the delete dialog's count. Like every table, RLS is on with no
+ * policies: only the server reads it.
+ */
+export const lessonProgress = pgTable(
+  "lesson_progress",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => members.userId, { onDelete: "cascade" }),
+    lessonId: uuid("lesson_id")
+      .notNull()
+      .references(() => lessons.id, { onDelete: "cascade" }),
+    positionSeconds: integer("position_seconds").notNull(),
+    furthestSeconds: integer("furthest_seconds").notNull(),
+    doneAt: at("done_at"),
+    watchedAt: at("watched_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.lessonId] }),
+    index("lesson_progress_lesson_id_idx").on(t.lessonId),
+    check("lesson_progress_position_not_negative", sql`${t.positionSeconds} >= 0`),
+    check("lesson_progress_furthest_reached", sql`${t.furthestSeconds} >= ${t.positionSeconds}`),
+  ],
+).enableRLS();
+
+/**
+ * Course Ownership (Phase 5, ticket 03; CONTEXT.md: Course Ownership): a
+ * Member's permanent right to one Course, from a Paid Order (`order_id`) or
+ * given by an Owner ("Given by Ace Your Course", no Order). One per Member and
+ * Course. It never expires; the access decision opens a separately sold
+ * Course with it, and a Hidden Course stays open to its owners. Tickets 06
+ * and 07 make them (buying and giving). Deleting the Member's account deletes
+ * theirs; a Course can't be deleted while someone owns it, nor an Order that
+ * gave one. Like every table, RLS is on with no policies: only the server
+ * reads it.
+ */
+export const courseOwnerships = pgTable(
+  "course_ownerships",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => members.userId, { onDelete: "cascade" }),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "restrict" }),
+    since: at("since").notNull().defaultNow(),
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "restrict" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.courseId] }),
+    index("course_ownerships_course_id_idx").on(t.courseId),
+    index("course_ownerships_order_id_idx").on(t.orderId),
   ],
 ).enableRLS();

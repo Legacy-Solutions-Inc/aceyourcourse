@@ -1,7 +1,8 @@
 import type { z } from "zod";
 
-import type { AllowedVia, RefusedDecision } from "@/lib/member-app/access";
+import type { AccessDecision, AllowedVia, RefusedDecision } from "@/lib/member-app/access";
 import type { ExamDateSetBy } from "@/lib/member-app/exam-date";
+import type { LessonRecord, LessonResume } from "@/lib/member-app/progress";
 import type { InvoiceStatus } from "@/lib/payments/invoice-requests";
 import type { Order } from "@/lib/payments/order-ledger";
 import type { PrivacyRequestStatus, PrivacyRequestType } from "@/lib/member-app/privacy-requests";
@@ -10,14 +11,19 @@ import type { QuizChoice } from "@/lib/quizzes/quiz-rules";
 import type { ReaderPlace } from "@/lib/reviewer-pdfs/reader";
 import type { Plan } from "@/services/admin.types";
 import type { CardMarkVerdict, ContentKind } from "@/services/content.types";
+import type { CourseAccess } from "@/services/courses.types";
 import type {
   attemptRefSchema,
   cardMarkInputSchema,
   deckPositionInputSchema,
+  lessonCompleteInputSchema,
+  lessonPositionInputSchema,
+  lessonRefSchema,
   quizSubmitSchema,
   readerPositionInputSchema,
   reviewerPageInputSchema,
 } from "@/services/member.schema";
+import type { PlaybackPass } from "@/services/video.types";
 
 // The Member seam's types (spec, Phase 3 → Phase 3 seams). A Member is a
 // person with a Member App account (CONTEXT.md), keyed by their User.
@@ -378,6 +384,171 @@ export type ReviewerPage =
 /** One page of a Reviewer PDF, as the page endpoint's address names it. */
 export type ReviewerPageInput = z.input<typeof reviewerPageInputSchema>;
 
+// Watching video Courses (Phase 5, ticket 03; spec, Phase 5 planning
+// decisions → Access and playback, The Courses screen; course-study.core.ts).
+// The seam decides every Course and Lesson with the access decision, from the
+// Course as it is now and the Member's own Course Ownership, and asks the
+// video service for a playback pass only once it allows the Lesson.
+
+/** A Course as the Courses screen and its page show it to the Member asking. */
+export interface MemberCourse {
+  id: string;
+  examCode: string;
+  subjectCode: string;
+  title: string;
+  /** Plain text; may be empty. */
+  description: string;
+  /** The 16:9 cover's URL, or null for the Subject block. */
+  coverSrc: string | null;
+  access: CourseAccess;
+  /** The one-time price in centavos, or null until an Owner sets one. */
+  priceCentavos: number | null;
+  onSale: boolean;
+  /** Visible; a Hidden one shows only to the Members who own it. */
+  visible: boolean;
+  /** The Member holds Course Ownership of it. */
+  owned: boolean;
+  /** Its Modules with a Published Lesson. */
+  modules: number;
+  /** Its Published Lessons. */
+  lessons: number;
+  /** Its Published Free Preview Lessons. */
+  freePreviewLessons: number;
+  /** The first Published Lesson, where "Start course" goes; null with none. */
+  firstLessonId: string | null;
+  /** The first Published Free Preview Lesson, where "Watch free" goes; null with none. */
+  firstFreeLessonId: string | null;
+  /** The access decision on its Lessons that aren't Free Preview: the card's state. */
+  decision: AccessDecision;
+  /** Its Published Lessons the Member has done: the card's "9 / 32". */
+  lessonsDone: number;
+  /**
+   * Where the card's "Continue: {Lesson} →" goes: the Lesson watched last
+   * that isn't done, or the first not done; null before any watching or once
+   * every Lesson is done ("Start course").
+   */
+  continueLesson: { id: string; title: string } | null;
+}
+
+/** The Courses screen's shelf for one Exam. */
+export interface CourseShelf {
+  /** The Exam's Subjects, in the Exam's order. */
+  subjects: { code: string; name: string }[];
+  /** Its Visible Courses and the Hidden ones the Member owns, oldest first. */
+  courses: MemberCourse[];
+}
+
+/**
+ * A Course the Member owns, as Billing's "Your Courses" lists it (Phase 5,
+ * ticket 07): its title and Exam, since when, and its source: the Paid
+ * Order's reference, or null when an Owner gave it ("Given by Ace Your
+ * Course").
+ */
+export interface OwnedCourse {
+  courseId: string;
+  title: string;
+  examCode: string;
+  /** ISO time the Ownership began. */
+  since: string;
+  orderReference: string | null;
+}
+
+/** One Published Lesson in a Course's list. */
+export interface MemberLesson {
+  id: string;
+  /** Its place among its Module's Published Lessons, from 1. */
+  number: number;
+  title: string;
+  /** The video's length in whole seconds. */
+  seconds: number;
+  freePreview: boolean;
+  /** The access decision allows the Member to play it. */
+  playable: boolean;
+  /** The Member has done it (✓ in the side panel). */
+  done: boolean;
+}
+
+/** One Module with a Published Lesson, and those Lessons, in order. */
+export interface MemberModule {
+  id: string;
+  /** Its place among the Modules shown, from 1. */
+  number: number;
+  title: string;
+  lessons: MemberLesson[];
+}
+
+/** A Course the access decision refused outright (the gate, the device, or Hidden from a non-owner). */
+export interface RefusedCourse {
+  status: "refused";
+  course: MemberCourse;
+  decision: RefusedDecision;
+}
+
+/** What opening a Course's page finds. Locked Courses open too: only their Free Preview Lessons play. */
+export type CourseOpening =
+  /** No Course with this id. */
+  | { status: "not-found" }
+  | RefusedCourse
+  | { status: "open"; course: MemberCourse; outline: MemberModule[] };
+
+/** The Lesson being opened, with where it sits. */
+export interface OpenedLesson extends MemberLesson {
+  /** Shown under the video: plain text with line breaks; may be empty. */
+  notes: string;
+  /** Its Module's place among the Modules shown, from 1. */
+  moduleNumber: number;
+  /** Where its video starts for the Member: the saved position, or the beginning once done. */
+  resume: LessonResume;
+}
+
+/** What plays in place of the video. */
+export type LessonPlayer =
+  /** A playback pass for the Member's Active Device, drawing `watermark` across the video. */
+  | { kind: "pass"; pass: PlaybackPass; seconds: number; watermark: string }
+  /** The video service isn't connected (no key): "This video isn't available yet". */
+  | { kind: "not-connected" }
+  /** The video service didn't give a pass. */
+  | { kind: "didnt-answer" };
+
+/** A Lesson as its address names it: its Course, and itself. */
+export type LessonRef = z.input<typeof lessonRefSchema>;
+
+/** What opening a Lesson finds. */
+export type LessonOpening =
+  /** No such Lesson, or not in the Course its address names. */
+  | { status: "not-found" }
+  /** The access decision refused: no pass is asked for. */
+  | {
+      status: "refused";
+      course: MemberCourse;
+      lesson: { id: string; title: string };
+      decision: RefusedDecision;
+    }
+  | {
+      status: "allowed";
+      course: MemberCourse;
+      outline: MemberModule[];
+      lesson: OpenedLesson;
+      via: AllowedVia;
+      player: LessonPlayer;
+    };
+
+/** Where the Member is in a Lesson's video, as the player saves it. */
+export type LessonPositionInput = z.input<typeof lessonPositionInputSchema>;
+
+/** "Mark complete" on a Lesson. */
+export type LessonCompleteInput = z.input<typeof lessonCompleteInputSchema>;
+
+/** Why a Lesson save was refused. A refused save stores nothing. */
+export type LessonSaveRefusal =
+  | StudyRefusal
+  /** A position below 0 or past the Lesson's length. */
+  | { reason: "out-of-range" };
+
+/** A Lesson save: the Member's progress in it after the save, or why nothing was stored. */
+export type LessonSaveResult =
+  { ok: true; value: LessonRecord } | { ok: false; refusal: LessonSaveRefusal };
+
 /** Where the Member is in a Reviewer PDF, as the reader saves it: its page and zoom. */
 export type ReaderPositionInput = z.input<typeof readerPositionInputSchema>;
 
@@ -392,26 +563,41 @@ export type TopicPercents = Record<string, number | null>;
 
 /**
  * What a notice tells the Member: a grant, an extension, the end of their
- * access, or a full refund in PayMongo (Phase 4, ticket 09).
+ * access, or a full refund in PayMongo (Phase 4, ticket 09); or (Phase 5,
+ * ticket 07) a Course an Owner gave or removed, or one a full refund took
+ * away.
  */
-export const NOTICE_KINDS = ["granted", "extended", "ended", "refunded", "shortened"] as const;
+export const NOTICE_KINDS = [
+  "granted",
+  "extended",
+  "ended",
+  "refunded",
+  "shortened",
+  "course-given",
+  "course-removed",
+  "course-refunded",
+] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
 /**
  * One in-app notice (spec, Phase 3 planning decisions → In-app notices): an
  * Owner's grant, extension or end of a Member's Access Pass ("shortened" when
  * ending its granted days leaves paid ones, ticket 10), or a full refund
- * (ticket 09), shown as a dismissible banner until the Member dismisses it.
+ * (ticket 09), or a Course given, removed or refunded (Phase 5, ticket 07),
+ * shown as a dismissible banner until the Member dismisses it.
  * No email is sent.
  */
 export interface MemberNotice {
   id: string;
   /** The Member's User id: a notice is only ever shown to them. */
   userId: string;
-  /** The Exam whose Access Pass changed. */
+  /** The Exam whose Access Pass changed, or (ticket 07) the Course's Exam. */
   examCode: string;
   kind: NoticeKind;
-  /** ISO time the pass ends after the change (for "ended", when it ended). */
+  /**
+   * ISO time the pass ends after the change (for "ended", when it ended);
+   * for a Course's notice, which ends nothing, the change's time.
+   */
   endsAt: string;
   /** ISO time the Owner made the change. */
   createdAt: string;
@@ -419,6 +605,8 @@ export interface MemberNotice {
   dismissedAt: string | null;
   /** The refunded Order's reference, "AYC-10483", for a refund's notice; null for any other. */
   reference: string | null;
+  /** The Course's title, for a Course's notice (ticket 07); null for any other. */
+  courseTitle: string | null;
 }
 
 // ── Privacy Requests (ticket 18) ────────────────────────────────────────────
@@ -453,13 +641,27 @@ export interface PrivacyRequestOutcome {
 /** A Plan on sale, as the Member's Plans page shows it: its name ("CE All-Access"), days, price and Best value. */
 export type OnSalePlan = Pick<Plan, "id" | "name" | "days" | "priceCentavos" | "bestValue">;
 
-/** An Exam with at least one Plan on sale, as one Member's Plans page reads it. */
+/**
+ * A Course sold separately, as the Plans page's One-time purchases lists it
+ * (Phase 5, ticket 06): Visible and on sale, with its price, and whether this
+ * Member owns it already ("Owned · Watch", with no Pay).
+ */
+export interface OnSaleCourse {
+  id: string;
+  title: string;
+  priceCentavos: number;
+  owned: boolean;
+}
+
+/** An Exam with at least one Plan or Course on sale, as one Member's Plans page reads it. */
 export interface PlansExam {
   examCode: string;
   board: string;
   name: string;
-  /** Its Plans on sale, shortest first. Never empty. */
+  /** Its Plans on sale, shortest first. Empty only when a Course is on sale (ticket 06). */
   plans: OnSalePlan[];
+  /** Its separately sold, Visible Courses on sale, oldest first (ticket 06). */
+  courses: OnSaleCourse[];
   /** When this Member's own Access Pass for the Exam ends (ISO), ended or not; null with none. */
   passEndsAt: string | null;
   /**
@@ -481,12 +683,23 @@ export interface PayInput {
 }
 
 /**
+ * What a Course's Pay sends (Phase 5, ticket 06): the Exam open on the page,
+ * the Course picked and the method.
+ */
+export interface CoursePayInput {
+  examCode: string;
+  courseId: string;
+  method: string;
+}
+
+/**
  * Why Pay made no Order: buying isn't set up on this server, the method isn't
- * one of the four, the Plan isn't on sale (or isn't a Plan), or it's another
- * Exam's than the one posted.
+ * one of the four, the Plan or Course isn't on sale (or isn't one; for a
+ * Course, also a Hidden or an included one), it's another Exam's than the
+ * one posted, or the Member owns the Course already (ticket 06).
  */
 export type PayRefusal =
-  "unavailable" | "bad-method" | "not-on-sale" | "wrong-exam" | "checkout-failed";
+  "unavailable" | "bad-method" | "not-on-sale" | "wrong-exam" | "owned" | "checkout-failed";
 
 /** Pay's outcome: the Pending Order's reference and where to send the Member, or why not. */
 export type PayResult =
@@ -550,6 +763,7 @@ export type MemberOrder = Pick<
   | "id"
   | "reference"
   | "examCode"
+  | "courseId"
   | "planName"
   | "days"
   | "priceCentavos"

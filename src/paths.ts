@@ -28,7 +28,7 @@ export const paths = {
   legal: {
     privacy: "/legal/privacy",
     terms: "/legal/terms",
-    /** The Terms of Use's "Payments and refunds" section, at its stable anchor (v2.1). */
+    /** The Terms of Use's "Payments and refunds" section, at its stable anchor (since v2.1). */
     paymentsAndRefunds: "/legal/terms#payments-and-refunds",
   },
   /** The signed-in Member App (Phase 3). */
@@ -99,10 +99,22 @@ export const paths = {
      * development-only route until it expires, standing in for Storage's.
      */
     sampleCardImage: (token: string) => `/api/dev/card-images/${encodeURIComponent(token)}`,
+    /** The Courses screen (Phase 5, ticket 03): the selected Target Exam's video Courses. */
     courses: "/app/courses",
+    /** One Course's page: its Modules and Lessons. Opening it runs the access decision. */
+    course: (id: string) => `/app/courses/${encodeURIComponent(id)}`,
+    /** One Lesson's screen, in its Course: the player runs the access decision first. */
+    lesson: (courseId: string, lessonId: string) =>
+      `/app/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}`,
     plans: "/app/plans",
     /** Plans open on one Exam's (ticket 02): where a lock's "See plans" and "Renew access" lead. */
     plansFor: (examCode: string) => `/app/plans?exam=${encodeURIComponent(examCode)}`,
+    /**
+     * Plans open on one Exam's at a One-time purchase, picked (Phase 5,
+     * ticket 06): where a locked Course's "Unlock for ₱1,499" leads.
+     */
+    plansForCourse: (examCode: string, courseId: string) =>
+      `/app/plans?exam=${encodeURIComponent(examCode)}&course=${encodeURIComponent(courseId)}#course-${encodeURIComponent(courseId)}`,
     /** Where PayMongo's Cancel returns to (ticket 04): Plans for the Exam, saying nothing was charged. */
     plansCancelled: (examCode: string) =>
       `/app/plans?exam=${encodeURIComponent(examCode)}&payment=cancelled`,
@@ -221,6 +233,22 @@ export const paths = {
      * Admin runs on sample data.
      */
     sampleUpload: (id: string) => `/api/dev/uploads/${id}`,
+    /** Courses & videos (Phase 5, ticket 01): the Courses list, and the Course builder. */
+    courses: "/admin/content/courses",
+    /** "+ New course": the list, with a new Course's settings. */
+    newCourse: "/admin/content/courses?course=new",
+    /**
+     * One Course in the builder: its Modules and Lessons, or its settings, or
+     * one Lesson in the Lesson editor.
+     */
+    course: (id: string, open?: { settings?: true } | { lesson: string }) =>
+      `/admin/content/courses?course=${encodeURIComponent(id)}${
+        open === undefined
+          ? ""
+          : "lesson" in open
+            ? `&lesson=${encodeURIComponent(open.lesson)}`
+            : "&view=settings"
+      }`,
     /** Member App content: the Reviewer PDFs, their uploads and progress (ticket 12). */
     reviewerPdfs: "/admin/content/reviewer-pdfs",
     /** One Reviewer PDF (ticket 13): its preview, placement, Free Preview and status. */

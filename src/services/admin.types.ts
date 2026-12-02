@@ -44,11 +44,14 @@ import type {
   ReviewerPdfUpload,
   TopicContent,
 } from "@/services/content.types";
+import type { PlaybackPass, UploadTarget } from "@/services/video.types";
+import type { Course, Lesson } from "@/services/courses.types";
 import type {
   ActiveDevice,
   ConsentRecord,
   DeviceSwitch,
   Member,
+  OwnedCourse,
   PrivacyRequest,
   TargetExam,
 } from "@/services/member.types";
@@ -465,6 +468,10 @@ export interface AdminExamPage {
   subjectContent: Record<string, ContentCounts>;
   /** The Member App content all the Exam's Topics hold, for "Delete exam". */
   content: ContentCounts;
+  /** How many video Courses use each of the Exam's Subjects, Hidden ones too (Phase 5). */
+  subjectCourses: Record<string, number>;
+  /** How many video Courses belong to the Exam, for "Delete exam" (Phase 5). */
+  courses: number;
   /**
    * The codes of the Exams the Website shows, those with a Product on it, for
    * the chips' "NOT ON SITE" (ticket 23).
@@ -877,6 +884,8 @@ export interface AdminMemberDetail {
   consents: Omit<ConsentRecord, "userId">[];
   /** Every Order they made, newest first, each as the Orders list shows it (Phase 4, ticket 07). */
   orders: AdminOrder[];
+  /** The Courses they own, each with its source, as Billing lists them (Phase 5, ticket 07). */
+  courses: OwnedCourse[];
 }
 
 /** What a forced sign-out did: the Active Device it cleared, and why. */
@@ -930,6 +939,19 @@ export interface AdminPrivacyRequestDetail extends AdminPrivacyRequest {
 export interface MemberDataFile {
   filename: string;
   data: MemberDataExport;
+}
+
+/**
+ * What "Give Course" or "Remove Course" did (Phase 5, ticket 07): the Member,
+ * the Course and its title, when the given Ownership began (null once
+ * removed), and what a gift did to their Target Exams, as a grant does.
+ */
+export interface CourseOwnershipChange {
+  userId: string;
+  courseId: string;
+  course: string;
+  since: string | null;
+  targetExam: "added" | "restored" | null;
 }
 
 /**
@@ -1000,6 +1022,10 @@ export type OrderStatusFilter = (typeof ORDER_STATUS_FILTERS)[number];
 /** The Orders list's Payment Method filter: every method, or one of the four. */
 export type OrderMethodFilter = "all" | PaymentMethod;
 
+/** The Orders list's Plans vs Courses filter (Phase 5, ticket 07): every Order, or one kind of item. */
+export const ORDER_ITEM_FILTERS = ["all", "plans", "courses"] as const;
+export type OrderItemFilter = (typeof ORDER_ITEM_FILTERS)[number];
+
 /** The Orders list's date range, on Manila days: the last 7, the last 30 (the default), or all time. */
 export const ORDER_RANGES = ["7d", "30d", "all"] as const;
 export type OrderRange = (typeof ORDER_RANGES)[number];
@@ -1019,6 +1045,10 @@ export interface OrderListQuery {
   paidAfterExpiry: boolean;
   /** "Paid, account deleted" (ticket 14): only the Orders paid after their account was deleted. */
   paidWithoutAccount: boolean;
+  /** "Course already owned" (Phase 5, ticket 06): only the Course Orders paid while it was owned. */
+  paidAlreadyOwned: boolean;
+  /** Plans vs Courses (Phase 5, ticket 07): every Order, only Plan Orders, or only Course Orders. */
+  item: OrderItemFilter;
 }
 
 /** An Order as the Admin shows it. */
@@ -1056,6 +1086,8 @@ export interface PaymentWork {
   paidAfterExpiry: number;
   /** The Orders of any age paid after their account was deleted and still Paid, to refund in PayMongo (ticket 14). */
   paidAccountDeleted: number;
+  /** The Course Orders of any age paid while the Course was owned and still Paid, to refund in PayMongo (Phase 5, ticket 06). */
+  paidAlreadyOwned: number;
 }
 
 /** The Orders list: the Orders its filters match, newest first, and their tiles. */
@@ -1102,4 +1134,104 @@ export interface OrdersCsv {
   filename: string;
   csv: string;
   rows: number;
+}
+
+// ── Courses (Phase 5, ticket 01) ────────────────────────────────────────────
+
+/** An Exam a Course can belong to, with the Subjects it can pick from. */
+export interface CourseExamChoice {
+  code: string;
+  name: string;
+  subjects: { code: string; name: string }[];
+}
+
+/** One Course in the builder's list: "CE · 9 LESSONS", HIDDEN or VISIBLE. */
+export interface AdminCourseSummary {
+  id: string;
+  title: string;
+  examCode: string;
+  subjectCode: string;
+  lessons: number;
+  visibility: ContentVisibility;
+}
+
+/** The Course builder's list ("COURSES · N"), oldest first, and the Exams a new Course can take. */
+export interface AdminCourseList {
+  courses: AdminCourseSummary[];
+  exams: CourseExamChoice[];
+}
+
+/** A Lesson in the builder, with its last save and what deleting it takes from Members. */
+export interface AdminLesson extends Lesson {
+  stamp: RecordStamp;
+  /** How many Members have progress saved in it (ticket 04): what deleting it loses. */
+  savedPositions: number;
+}
+
+/**
+ * Upload permission for a Lesson's video (ticket 02): the Lesson as it now is
+ * (uploading, or still playing its ready video while the replacement
+ * uploads), the new video's id, and where the browser sends the file.
+ */
+export interface AdminLessonUpload {
+  lesson: AdminLesson;
+  videoId: string;
+  target: UploadTarget;
+}
+
+/** The Lesson editor's preview (ticket 02): a playback pass watermarked with the Staff member's email, and the length. */
+export interface AdminLessonPreview {
+  pass: PlaybackPass;
+  seconds: number;
+}
+
+/** A Module in the builder, with its last save and its Lessons in order. */
+export interface AdminCourseModule {
+  id: string;
+  position: number;
+  title: string;
+  stamp: RecordStamp;
+  lessons: AdminLesson[];
+}
+
+/** One Course in the builder: its settings and last save, its Modules in order, and the Exams it can move to. */
+export interface AdminCourse {
+  course: Course;
+  exam: { code: string; name: string };
+  subject: { code: string; name: string };
+  stamp: RecordStamp;
+  modules: AdminCourseModule[];
+  exams: CourseExamChoice[];
+  /**
+   * What switching how Members get it would do now (Phase 5, ticket 06), for
+   * the confirmation: `losing`, the Members who watched it through an active
+   * Access Pass for its Exam and don't own it (Included → Sold separately);
+   * `gaining`, the Members with an active Access Pass for its Exam who don't
+   * own it (Sold separately → Included). Counted for Owners only; zero for
+   * an Editor, who can't switch it.
+   */
+  accessChange: CourseAccessChange;
+  /** Why it can't be deleted: someone owns it, or an Order names it (ticket 06); null when it can. */
+  deleteBlocked: "owned" | "ordered" | null;
+}
+
+/** How many Members a switch of how Members get a Course affects (ticket 06). */
+export interface CourseAccessChange {
+  losing: number;
+  gaining: number;
+}
+
+/**
+ * A separately sold Course, as Plans & prices → One-time purchases lists it
+ * (Owners only; Phase 5, ticket 06): its price (null until an Owner sets
+ * one) and On sale, and whether Members can see it.
+ */
+export interface OneTimePurchase {
+  id: string;
+  title: string;
+  examCode: string;
+  subjectCode: string;
+  priceCentavos: number | null;
+  onSale: boolean;
+  visible: boolean;
 }

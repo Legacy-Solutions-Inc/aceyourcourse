@@ -5,8 +5,15 @@ import { type Order, orderReference } from "@/lib/payments/order-ledger";
 import { type OrderRefund, refundsOfOrder } from "@/lib/payments/refunds";
 import { readablePageCount } from "@/lib/reviewer-pdfs/status";
 import { contentItemOf, type ContentExam, libraryOf } from "@/services/content.rules";
+import {
+  courseStudyCalls,
+  type CourseStudyStore,
+  type CourseTree,
+} from "@/services/course-study.core";
+import type { Course, CourseOwnership, LessonProgress } from "@/services/courses.types";
 import type { AccessPass, ContentKind, ContentRecords } from "@/services/content.types";
 import { deckStudyCalls, type DeckStudyStore } from "@/services/deck-study.core";
+import type { LessonRecord } from "@/lib/member-app/progress";
 import { progressCalls, progressSubjectsOf, type ProgressStore } from "@/services/progress.core";
 import { quizStudyCalls, type QuizStudyStore } from "@/services/quiz-study.core";
 import { renewalCalls } from "@/services/renewal.core";
@@ -42,6 +49,7 @@ import type {
   LibrarySubject,
   Member,
   MemberNotice,
+  OwnedCourse,
   MemberUser,
   PickableExam,
   PlansExam,
@@ -49,15 +57,22 @@ import type {
   PrivacyRequestOutcome,
   TargetExam,
 } from "@/services/member.types";
-import { samplePassHistory, writeSamplePass } from "@/services/mock/pass-writes";
+import {
+  samplePassHistory,
+  writeSamplePass,
+  writeSampleTargetExam,
+} from "@/services/mock/pass-writes";
+import { sampleCourseOwnership, samplePaidCourseOrders } from "@/services/mock/course-ownerships";
 import { getSampleStore, type SamplePrivacyRequest } from "@/services/mock/sample-store";
 import {
+  type CourseOwnershipWrite,
   orderCalls,
   type OrderHolding,
   type EventRecording,
   type OrderLookup,
   type OrderStore,
   type OrderWrite,
+  type OwnershipRefund,
   type PassReduction,
 } from "@/services/orders.core";
 import { sampleContentFiles, sampleReviewerPdfFiles } from "@/services/uploads.mock";
@@ -422,9 +437,118 @@ const sampleReviewerStore: ReviewerStudyStore = {
 export const { openReviewerPdf, readReviewerPage, saveReaderPosition } =
   reviewerStudyCalls(sampleReviewerStore);
 
+// ── Watching video Courses ──────────────────────────────────────────────────
+
+/** Pure: a stored Lesson progress record as the Course calls and the calculator read it. */
+const lessonRecordOf = (kept: LessonProgress): LessonRecord => ({
+  lessonId: kept.lessonId,
+  position: kept.positionSeconds,
+  furthest: kept.furthestSeconds,
+  doneAt: kept.doneAt,
+  watchedAt: kept.watchedAt,
+});
+
+/** A Course from the sample store, whole, as the Course calls read it. */
+function sampleCourseTree(course: Course): CourseTree {
+  const { courseModules, lessons } = getSampleStore();
+  const modules = courseModules.filter((module) => module.courseId === course.id);
+  const moduleIds = new Set(modules.map((module) => module.id));
+  return structuredClone({
+    course,
+    modules,
+    lessons: lessons.filter((lesson) => moduleIds.has(lesson.moduleId)),
+  });
+}
+
+const sampleCourseStore: CourseStudyStore = {
+  async readExamSubjects(examCode) {
+    const exam = getSampleStore().catalogue.exams.find((candidate) => candidate.code === examCode);
+    return (exam?.subjects ?? []).map(({ code, name }) => ({ code, name }));
+  },
+  async readExamCourses(examCode) {
+    return getSampleStore()
+      .courses.filter((course) => course.examCode === examCode)
+      .map(sampleCourseTree);
+  },
+  async readCourse(courseId) {
+    const course = getSampleStore().courses.find((candidate) => candidate.id === courseId);
+    return course ? sampleCourseTree(course) : null;
+  },
+  async readCourseOfLesson(lessonId) {
+    const store = getSampleStore();
+    const lesson = store.lessons.find((candidate) => candidate.id === lessonId);
+    const inModule = store.courseModules.find((candidate) => candidate.id === lesson?.moduleId);
+    const course = store.courses.find((candidate) => candidate.id === inModule?.courseId);
+    return course ? sampleCourseTree(course) : null;
+  },
+  async readOwnedCourseIds(userId) {
+    return getSampleStore()
+      .courseOwnerships.filter((ownership) => ownership.userId === userId)
+      .map((ownership) => ownership.courseId);
+  },
+  readMemberEmail: (userId) => sampleReviewerStore.readMemberEmail(userId),
+  async readLessonProgress(userId, lessonIds) {
+    const wanted = new Set(lessonIds);
+    return getSampleStore()
+      .lessonProgress.filter((kept) => kept.userId === userId && wanted.has(kept.lessonId))
+      .map(lessonRecordOf);
+  },
+  async saveLessonProgress(userId, record, day) {
+    requireMemberRecord(userId);
+    const store = getSampleStore();
+    if (!store.lessons.some((lesson) => lesson.id === record.lessonId)) return false;
+    const before = store.lessonProgress.find(
+      (kept) => kept.userId === userId && kept.lessonId === record.lessonId,
+    );
+    // As the table's upsert: the furthest point never moves back, and done stays done.
+    const saved: LessonProgress = {
+      userId,
+      lessonId: record.lessonId,
+      positionSeconds: record.position,
+      furthestSeconds: Math.max(before?.furthestSeconds ?? 0, record.furthest),
+      doneAt: before?.doneAt ?? record.doneAt,
+      watchedAt: record.watchedAt,
+    };
+    store.lessonProgress = [...store.lessonProgress.filter((kept) => kept !== before), saved];
+    recordStudyDay(userId, day);
+    return true;
+  },
+};
+
+export const { listCourses, openCourse, openLesson, saveLessonPosition, completeLesson } =
+  courseStudyCalls(sampleCourseStore);
+
+/** Billing's "Your Courses" (ticket 07): the Member's own Course Ownerships, oldest first. */
+export async function listOwnedCourses(userId: string): Promise<OwnedCourse[]> {
+  const wanted = memberUserIdSchema.parse(userId);
+  const { courseOwnerships, courses, orders } = getSampleStore();
+  return courseOwnerships
+    .filter((ownership) => ownership.userId === wanted)
+    .sort((a, b) => a.since.localeCompare(b.since))
+    .flatMap(({ courseId, since, orderId }) => {
+      const course = courses.find((candidate) => candidate.id === courseId);
+      if (!course) return [];
+      const order = orderId ? orders.find((candidate) => candidate.id === orderId) : undefined;
+      return [
+        {
+          courseId,
+          title: course.title,
+          examCode: course.examCode,
+          since,
+          orderReference: order?.reference ?? null,
+        },
+      ];
+    });
+}
+
 // ── Progress ────────────────────────────────────────────────────────────────
 
 const sampleProgressStore: ProgressStore = {
+  readExamCourses: (examCode) => sampleCourseStore.readExamCourses(examCode),
+  readOwnedCourseIds: (userId) => sampleCourseStore.readOwnedCourseIds(userId),
+  async readAccessPasses(userId) {
+    return (await listAccessPasses(userId)).map(({ examCode, endsAt }) => ({ examCode, endsAt }));
+  },
   async readExamContent(examCode) {
     const { exams, content } = contentOfStore();
     const exam = exams.find((candidate) => candidate.code === examCode);
@@ -460,6 +584,7 @@ const sampleProgressStore: ProgressStore = {
       pageViews: own(store.reviewerPageViews),
       deckPositions: own(store.deckPositions),
       readerPositions: own(store.readerPositions),
+      lessonProgress: own(store.lessonProgress).map(lessonRecordOf),
       studyDays: own(store.studyDays).map(({ day }) => day),
     };
   },
@@ -561,10 +686,12 @@ export async function requestPrivacy(
 
 export async function listMemberPlans(userId: string): Promise<PlansExam[]> {
   const wanted = memberUserIdSchema.parse(userId);
-  const { catalogue, plans } = getSampleStore();
+  const { catalogue, plans, courses } = getSampleStore();
   return plansExams({
     exams: examsForMembers(structuredClone(catalogue)),
     plans: structuredClone(plans),
+    courses: structuredClone(courses),
+    ownedCourseIds: await sampleCourseStore.readOwnedCourseIds(wanted),
     targetExams: await listTargetExams(wanted),
     passes: await listAccessPasses(wanted),
   });
@@ -609,6 +736,11 @@ export const sampleOrderStore: OrderStore = {
     const member = getSampleStore().members.find((candidate) => candidate.userId === userId);
     return member ? structuredClone(member) : null;
   },
+  async readCourse(courseId) {
+    const course = getSampleStore().courses.find((candidate) => candidate.id === courseId);
+    return course ? structuredClone(course) : null;
+  },
+  readOwnedCourseIds: (userId) => sampleCourseStore.readOwnedCourseIds(userId),
   async addOrder(draft) {
     const store = getSampleStore();
     const order: Order = { ...draft, reference: orderReference(store.nextOrderNumber) };
@@ -734,6 +866,9 @@ function holdSampleOrder<T>(
     row.userId === userId && row.examCode === examCode;
   const pass = store.accessPasses.find(held) ?? null;
   const history = pass && userId ? samplePassHistory(userId, examCode) : [];
+  // A Course Order's buyer, while their account is there: their Ownership and Paid Orders for it.
+  const theirCourse =
+    userId !== null && order.courseId !== null ? { userId, courseId: order.courseId } : null;
   const { write, result } = work(
     structuredClone({
       order,
@@ -742,16 +877,59 @@ function holdSampleOrder<T>(
       targetExams: userId ? (store.memberTargetExams[userId] ?? []) : [],
       history,
       refunds: refundsOfOrder(store.orderRefunds)(orderId),
+      ownership: theirCourse
+        ? sampleCourseOwnership(theirCourse.userId, theirCourse.courseId)
+        : null,
+      coursePaidOrders: theirCourse
+        ? samplePaidCourseOrders(theirCourse.userId, theirCourse.courseId)
+        : [],
     }),
   );
   if (!write) return result;
 
   if (write.activity) store.staffActivity = [...store.staffActivity, write.activity];
   if (write.paid && userId) writeSamplePass(userId, examCode, write.paid);
+  if (write.ownership && userId) writeSampleOwnership(userId, write.ownership);
   if (write.reduction && userId) writeSampleReduction(userId, examCode, write.reduction);
+  if (write.ownershipRefund) writeSampleOwnershipRefund(write.ownershipRefund);
   store.orderRefunds = mergeById(store.orderRefunds, write.refunds);
   store.orders = store.orders.map((kept) => (kept.id === orderId ? write.order : kept));
   return result;
+}
+
+/**
+ * Writes a paid Course Order's grant into the sample data (ticket 06): the
+ * Staff Activity first, then the Course Ownership and the Target Exam.
+ */
+function writeSampleOwnership(userId: string, write: CourseOwnershipWrite) {
+  const store = getSampleStore();
+  store.staffActivity = [...store.staffActivity, write.activity];
+  store.courseOwnerships = [...store.courseOwnerships, structuredClone(write.ownership)];
+  writeSampleTargetExam(userId, write.targetExam);
+}
+
+/**
+ * Writes a Course Order's full refund's change to the buyer's Course
+ * Ownership into the sample data (ticket 07): the Staff Activity first, then
+ * the Ownership removed with its notice, or moved to another Paid Order,
+ * which is no longer marked paidAlreadyOwned.
+ */
+function writeSampleOwnershipRefund({ userId, courseId, change, activity }: OwnershipRefund) {
+  const store = getSampleStore();
+  store.staffActivity = [...store.staffActivity, activity];
+  const theirs = (ownership: CourseOwnership) =>
+    ownership.userId === userId && ownership.courseId === courseId;
+  if (change.kind === "removed") {
+    store.courseOwnerships = store.courseOwnerships.filter((ownership) => !theirs(ownership));
+    store.memberNotices = [...store.memberNotices, change.notice];
+    return;
+  }
+  store.courseOwnerships = store.courseOwnerships.map((ownership) =>
+    theirs(ownership) ? { ...ownership, orderId: change.orderId } : ownership,
+  );
+  store.orders = store.orders.map((order) =>
+    order.id === change.orderId ? { ...order, paidAlreadyOwned: false } : order,
+  );
 }
 
 /** Records refunds by their id: one already there is replaced in its place, a new one added after. */
@@ -782,6 +960,7 @@ function writeSampleReduction(userId: string, examCode: string, write: PassReduc
 
 export const {
   payForPlan,
+  payForCourse,
   getMemberOrder,
   listMemberOrders,
   getPaymentAcknowledgement,

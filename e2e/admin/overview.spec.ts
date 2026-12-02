@@ -27,6 +27,16 @@ const manilaDay = (days: number) =>
 /** The Owner's payment items the sample Orders give; none on a live database. */
 const PAYMENT_ITEMS = LIVE ? 0 : 4;
 
+/**
+ * The seed's trust figures are from 29 Oct 2026, and an Owner is told to
+ * update them once they're more than 30 days old: from 29 Nov 2026 the
+ * Overview lists one more item for an Owner (never for an Editor).
+ */
+const TRUST_ITEMS = manilaDay(0) > "2026-11-28" ? 1 : 0;
+
+/** What an Owner's Overview lists on top of the Website items each test counts. */
+const OWNER_ITEMS = PAYMENT_ITEMS + TRUST_ITEMS;
+
 const needsAttention = (page: Page) => page.getByRole("list", { name: "Needs attention" });
 const quickAction = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Quick actions" }).getByRole("link", { name });
@@ -52,7 +62,7 @@ test("lists the shop-page links; adding CE flash cards' Lazada link lowers the c
   page,
 }) => {
   await openOverview(page);
-  await expect(page.getByText(`${3 + PAYMENT_ITEMS} things need you today.`)).toBeVisible();
+  await expect(page.getByText(`${3 + OWNER_ITEMS} things need you today.`)).toBeVisible();
   const links = needsAttention(page).getByRole("link", { name: /product links use the shop page/ });
   await expect(links).toContainText("16 product links use the shop page");
 
@@ -109,7 +119,7 @@ test("turning the promo banner on takes it off the list", async ({ page }) => {
   await expect(editor.getByText(/^Status: ON · SHOWS /)).toBeVisible();
 
   await page.goto(paths.admin.overview);
-  await expect(page.getByText(`${2 + PAYMENT_ITEMS} things need you today.`)).toBeVisible();
+  await expect(page.getByText(`${2 + OWNER_ITEMS} things need you today.`)).toBeVisible();
   await expect(needsAttention(page).getByRole("link", { name: /Promo banner/ })).toHaveCount(0);
 });
 

@@ -16,6 +16,7 @@ import type {
   FaqMove,
   ForceSignOutInput,
   GrantAccessInput,
+  CourseOwnershipInput,
   InviteStaffInput,
   NewExamForm,
   NewProductForm,
@@ -23,6 +24,15 @@ import type {
   NewReviewForm,
   NewSubjectForm,
   CardForm,
+  CourseForm,
+  CourseModuleForm,
+  LessonForm,
+  LessonToModuleInput,
+  LessonUploadInput,
+  LessonUploadOutcomeInput,
+  NewCourseForm,
+  NewCourseModuleForm,
+  NewLessonForm,
   ImportInput,
   ConfirmImportInput,
   DeleteAccountInput,
@@ -48,11 +58,21 @@ import type {
 } from "@/services/admin.schema";
 import type {
   AccessPassChange,
+  CourseOwnershipChange,
   AdminAbout,
   AdminAnnouncement,
   AdminCard,
+  AdminCourse,
+  AdminCourseList,
+  AdminCourseModule,
+  AdminCourseSummary,
+  OneTimePurchase,
+  AdminLessonPreview,
+  AdminLessonUpload,
   AdminDeck,
   AdminDeckSettings,
+  AdminLesson,
+  RecordStamp,
   AdminExamPage,
   AdminSitePage,
   AdminFaq,
@@ -118,7 +138,9 @@ import type {
   StaffMember,
   UserListQuery,
 } from "@/services/admin.types";
-import type { Topic } from "@/services/content.types";
+import type { ContentVisibility, Topic } from "@/services/content.types";
+import type { Course, CourseModule, Lesson } from "@/services/courses.types";
+import type { VideoService } from "@/services/video.types";
 import type { AuthAdmin } from "@/services/auth-admin.types";
 import type { PdfRenderer } from "@/services/page-images.types";
 import type { PaymentsClient } from "@/services/payments.types";
@@ -279,6 +301,32 @@ export interface AdminService {
    * has already ended, or none, is refused with a message, recording nothing.
    */
   endAccess(actor: StaffActor, input: EndAccessInput): Promise<AdminResult<AccessPassChange>>;
+
+  // Courses by hand (Owners only; Phase 5, ticket 07; story 172;
+  // course-ownership.core.ts): give or remove a separately sold Course from
+  // a Member's detail page. Each leaves the Member an in-app notice (no
+  // email) and a Staff Activity record. An Editor is refused each call. None
+  // touches the Catalogue, so none returns a cache tag.
+
+  /**
+   * "Give Course": Course Ownership of a separately sold Course with no Order
+   * ("Given by Ace Your Course"), and its Exam in their Target Exams, added
+   * or brought back. Refused for a Course they own already, one included in
+   * All-Access, or no Course.
+   */
+  giveCourse(
+    actor: StaffActor,
+    input: CourseOwnershipInput,
+  ): Promise<AdminResult<CourseOwnershipChange>>;
+  /**
+   * "Remove Course": a given Ownership only. Refused for a paid one (only a
+   * full refund in PayMongo removes it), a given one a Paid Order also
+   * holds, and a Course they don't own.
+   */
+  removeCourse(
+    actor: StaffActor,
+    input: CourseOwnershipInput,
+  ): Promise<AdminResult<CourseOwnershipChange>>;
 
   // Privacy Requests (Owners only; Phase 3, tickets 18 and 19; stories 133,
   // 133q and 133r): what Members asked for from Account, and carrying it
@@ -1144,6 +1192,160 @@ export interface AdminService {
     actor: StaffActor,
     query: StaffActivityQuery,
   ): Promise<AdminResult<StaffActivityList>>;
+
+  // The Course builder (Phase 5, ticket 01; spec, Phase 5 planning decisions
+  // → A Course, The Course builder; stories 156, 174, 175, 177, 179): any
+  // Staff User makes video Courses, their Modules and their Lessons. Each
+  // write appends Staff Activity for the entity it changes ("course",
+  // "course-module", "lesson"); edits run the conflict check, and ▲▼,
+  // toggles and deletes always save. Nothing here writes how Members get a
+  // Course, its price or On sale (an Owner's, from ticket 06). None returns
+  // a cache tag, since nothing cached reads Courses yet.
+  // src/services/course-editor.core.ts has the rules.
+
+  /** "COURSES · N": each Course, oldest first, with its Lesson count, and the Exams a new one can take. */
+  listCoursesForAdmin(actor: StaffActor): Promise<AdminCourseList>;
+  /** One Course with its Modules and Lessons in order, or null when it isn't there. */
+  getCourseForAdmin(actor: StaffActor, id: string): Promise<AdminCourse | null>;
+  /**
+   * "+ New course": Hidden, Included in its Exam's All-Access, with no price.
+   * The Subject must be one of the Exam's; a cover is a finished
+   * "course-cover" upload.
+   */
+  createCourse(actor: StaffActor, input: NewCourseForm): Promise<AdminResult<AdminCourseSummary>>;
+  /** Course settings' "Save". Moving to another Exam needs one of that Exam's Subjects. */
+  updateCourse(
+    actor: StaffActor,
+    input: CourseForm,
+    expected?: { savedAt: string },
+  ): Promise<AdminResult<AdminCourseSummary>>;
+  /** "Course visible to members": Visible is refused without a Published Lesson. */
+  setCourseVisibility(
+    actor: StaffActor,
+    id: string,
+    visible: boolean,
+  ): Promise<AdminResult<{ visibility: ContentVisibility }>>;
+  /**
+   * "How members get it" (Owners only; Phase 5, ticket 06): Included in its
+   * Exam's All-Access, or Sold separately, at once; it's off sale after,
+   * every Course Ownership and all progress kept. Refused for an Editor.
+   */
+  setCourseAccess(
+    actor: StaffActor,
+    input: { id: string; access: Course["access"] },
+  ): Promise<AdminResult<Course>>;
+  /** Plans & prices → One-time purchases (Owners only; ticket 06): every separately sold Course. */
+  listOneTimePurchases(actor: StaffActor): Promise<AdminResult<OneTimePurchase[]>>;
+  /** A separately sold Course's price, in whole pesos as a Plan's (Owners only; ticket 06). */
+  setCoursePrice(
+    actor: StaffActor,
+    input: { id: string; price: string | number },
+  ): Promise<AdminResult<OneTimePurchase>>;
+  /** A separately sold Course's On sale: on only with a price (Owners only; ticket 06). */
+  setCourseOnSale(
+    actor: StaffActor,
+    input: { id: string; onSale: boolean },
+  ): Promise<AdminResult<OneTimePurchase>>;
+  /**
+   * Deletes a Course with its Modules and Lessons, then their videos at the
+   * video service (a delete it refuses is logged in Staff Activity, never
+   * blocking). Refused while anyone owns it or any Order names it (ticket
+   * 06): it can be hidden instead.
+   */
+  deleteCourse(
+    actor: StaffActor,
+    id: string,
+    video: VideoService | null,
+  ): Promise<AdminResult<Course>>;
+  /** "+ Module": last in its Course. */
+  createCourseModule(
+    actor: StaffActor,
+    input: NewCourseModuleForm,
+  ): Promise<AdminResult<AdminCourseModule>>;
+  /** A Module's title, edited in place. */
+  renameCourseModule(
+    actor: StaffActor,
+    input: CourseModuleForm,
+    expected?: { savedAt: string },
+  ): Promise<AdminResult<{ id: string; title: string; stamp: RecordStamp }>>;
+  /** ▲▼ on a Module: gives the Course's new order of Module ids. */
+  moveCourseModule(
+    actor: StaffActor,
+    id: string,
+    direction: ReviewMove,
+  ): Promise<AdminResult<string[]>>;
+  /** Deletes an empty Module; one with Lessons is refused until they're moved or deleted. */
+  deleteCourseModule(actor: StaffActor, id: string): Promise<AdminResult<CourseModule>>;
+  /** "+ Lesson": last in its Module, with no video and not Free Preview. */
+  createLesson(actor: StaffActor, input: NewLessonForm): Promise<AdminResult<AdminLesson>>;
+  /** The Lesson editor's "Save": title, notes and Free Preview. */
+  updateLesson(
+    actor: StaffActor,
+    input: LessonForm,
+    expected?: { savedAt: string },
+  ): Promise<AdminResult<AdminLesson>>;
+  /** ▲▼ on a Lesson, within its Module: gives the Module's new order of Lesson ids. */
+  moveLesson(actor: StaffActor, id: string, direction: ReviewMove): Promise<AdminResult<string[]>>;
+  /** "Move to Module…": last in another Module of its Course; gives that Module's order. */
+  moveLessonToModule(actor: StaffActor, input: LessonToModuleInput): Promise<AdminResult<string[]>>;
+  /**
+   * Publish or Unpublish: publishing needs a title and a ready video ("ADD A
+   * VIDEO BEFORE PUBLISHING"); unpublishing a Visible Course's last Published
+   * Lesson is refused ("Hide the course first").
+   */
+  setLessonPublished(
+    actor: StaffActor,
+    id: string,
+    published: boolean,
+  ): Promise<AdminResult<AdminLesson>>;
+  /**
+   * Deletes a Lesson (after typing DELETE in the builder), then its videos at
+   * the video service (a delete it refuses is logged, never blocking).
+   */
+  deleteLesson(
+    actor: StaffActor,
+    id: string,
+    video: VideoService | null,
+  ): Promise<AdminResult<Lesson>>;
+
+  // Lesson videos (Phase 5, ticket 02; spec, Phase 5 planning decisions →
+  // Uploads, Access and playback): each is given this server's video service
+  // (video.ts), or null when it isn't connected.
+
+  /**
+   * "Upload video" or "Replace video": checks the file (an MP4 or MOV of up
+   * to 4 GB), asks the service for one-time upload permission for a Lesson
+   * that's there, and records the new video on it (uploading; or, beside a
+   * ready video, as its replacement) before the browser sends the file.
+   * Refused with no service ("CONNECT THE VIDEO SERVICE TO UPLOAD").
+   */
+  startLessonUpload(
+    actor: StaffActor,
+    input: LessonUploadInput,
+    video: VideoService | null,
+  ): Promise<AdminResult<AdminLessonUpload>>;
+  /** The browser's word on an upload: sent (processing) or failed ("Upload failed · Try again"). */
+  finishLessonUpload(
+    actor: StaffActor,
+    input: LessonUploadOutcomeInput,
+  ): Promise<AdminResult<AdminLessonUpload["lesson"]>>;
+  /**
+   * The editor's status poll: asks the service about the Lesson's video in
+   * flight and makes it ready (a draft with its length; a replacement takes
+   * over and the old video is deleted) or failed. Nothing in flight: the
+   * Lesson as it is.
+   */
+  checkLessonVideo(
+    actor: StaffActor,
+    id: string,
+    video: VideoService | null,
+  ): Promise<AdminResult<AdminLessonUpload["lesson"]>>;
+  /** The Lesson editor's preview: a playback pass watermarked with the Staff member's email, no device check. */
+  previewLessonVideo(
+    actor: StaffActor,
+    id: string,
+    video: VideoService | null,
+  ): Promise<AdminResult<AdminLessonPreview>>;
 }
 
 const impl: AdminService = isDatabaseConfigured ? databaseArm : mockImpl;
@@ -1168,6 +1370,8 @@ export const forceSignOut = impl.forceSignOut;
 export const grantAccess = impl.grantAccess;
 export const extendAccess = impl.extendAccess;
 export const endAccess = impl.endAccess;
+export const giveCourse = impl.giveCourse;
+export const removeCourse = impl.removeCourse;
 export const listPrivacyRequests = impl.listPrivacyRequests;
 export const getPrivacyRequestForAdmin = impl.getPrivacyRequestForAdmin;
 export const exportMemberData = impl.exportMemberData;
@@ -1267,3 +1471,27 @@ export const checkOrderWithPayMongo = impl.checkOrderWithPayMongo;
 export const markInvoiceSent = impl.markInvoiceSent;
 export const exportOrdersCsv = impl.exportOrdersCsv;
 export const listStaffActivity = impl.listStaffActivity;
+export const listCoursesForAdmin = impl.listCoursesForAdmin;
+export const getCourseForAdmin = impl.getCourseForAdmin;
+export const createCourse = impl.createCourse;
+export const updateCourse = impl.updateCourse;
+export const setCourseVisibility = impl.setCourseVisibility;
+export const setCourseAccess = impl.setCourseAccess;
+export const listOneTimePurchases = impl.listOneTimePurchases;
+export const setCoursePrice = impl.setCoursePrice;
+export const setCourseOnSale = impl.setCourseOnSale;
+export const deleteCourse = impl.deleteCourse;
+export const createCourseModule = impl.createCourseModule;
+export const renameCourseModule = impl.renameCourseModule;
+export const moveCourseModule = impl.moveCourseModule;
+export const deleteCourseModule = impl.deleteCourseModule;
+export const createLesson = impl.createLesson;
+export const updateLesson = impl.updateLesson;
+export const moveLesson = impl.moveLesson;
+export const moveLessonToModule = impl.moveLessonToModule;
+export const setLessonPublished = impl.setLessonPublished;
+export const deleteLesson = impl.deleteLesson;
+export const startLessonUpload = impl.startLessonUpload;
+export const finishLessonUpload = impl.finishLessonUpload;
+export const checkLessonVideo = impl.checkLessonVideo;
+export const previewLessonVideo = impl.previewLessonVideo;

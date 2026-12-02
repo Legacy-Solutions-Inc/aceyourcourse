@@ -8,6 +8,7 @@ import {
   quizAttemptAnswerFromRow,
   quizAttemptFromRow,
 } from "@/services/content.rows";
+import { lessonProgressFromRow } from "@/services/courses.rows";
 import {
   consentFromRow,
   databaseArm,
@@ -16,7 +17,7 @@ import {
   privacyRequestFieldsFromRow,
 } from "@/services/member.db";
 
-import { byMemberAndPage } from "./admin-arms";
+import { byMemberAndLesson, byMemberAndPage } from "./admin-arms";
 import { DATABASE_ARM as ADMIN_DATABASE_ARM } from "./admin-database";
 import { sampleActor } from "./admin-inputs";
 import type { MemberArm } from "./member-arms";
@@ -64,6 +65,18 @@ export const MEMBER_DATABASE_ARM: MemberArm = {
   putAccessPass: async (pass) => {
     await getDb().insert(schema.accessPasses).values(accessPassToRow(pass));
   },
+  putCourseOwnership: async ({ since, ...ownership }) => {
+    await getDb()
+      .insert(schema.courseOwnerships)
+      .values({ ...ownership, since: new Date(since) });
+  },
+  courseOwnerships: async () =>
+    (
+      await getDb()
+        .select()
+        .from(schema.courseOwnerships)
+        .orderBy(asc(schema.courseOwnerships.since))
+    ).map((row) => ({ ...row, since: row.since.toISOString() })),
   // The Admin's database arm uploads and reads them as the Member seam's does.
   uploadCardImage: (bytes, options) => ADMIN_DATABASE_ARM.uploadCardImage(bytes, options),
   uploadReviewerPdf: (bytes) => ADMIN_DATABASE_ARM.uploadReviewerPdf(bytes),
@@ -74,6 +87,10 @@ export const MEMBER_DATABASE_ARM: MemberArm = {
         ...row,
         viewedAt: row.viewedAt.toISOString(),
       })),
+    ),
+  lessonProgress: async () =>
+    byMemberAndLesson(
+      (await getDb().select().from(schema.lessonProgress)).map(lessonProgressFromRow),
     ),
   quizAttempts: async () => {
     const db = getDb();

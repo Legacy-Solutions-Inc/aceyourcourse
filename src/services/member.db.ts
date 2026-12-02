@@ -18,13 +18,14 @@ import {
 } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
+import type { LessonRecord } from "@/lib/member-app/progress";
 import type { Transaction } from "@/lib/db/connect";
 import { asDatabaseError } from "@/lib/db/errors";
 import * as schema from "@/lib/db/schema";
 import { deviceStatusFor } from "@/lib/member-app/device-token";
 import { noticesToShow } from "@/lib/member-app/notices";
 import { privacyRequestDueOn } from "@/lib/member-app/privacy-requests";
-import type { PassHistoryRow } from "@/lib/payments/order-ledger";
+import type { Order, PassHistoryRow } from "@/lib/payments/order-ledger";
 import { type OrderRefund, refundsOfOrder } from "@/lib/payments/refunds";
 import { toPlanDays } from "@/lib/plans/plan-rules";
 import { isReaderZoom } from "@/lib/reviewer-pdfs/reader";
@@ -46,6 +47,12 @@ import {
   quizAttemptToRow,
   quizFromRow,
 } from "@/services/content.rows";
+import {
+  courseStudyCalls,
+  type CourseStudyStore,
+  type CourseTree,
+} from "@/services/course-study.core";
+import { courseFromRow, courseOwnershipFromRow } from "@/services/courses.rows";
 import { deckStudyCalls, type DeckStudyStore } from "@/services/deck-study.core";
 import { progressCalls, progressSubjectsOf, type ProgressStore } from "@/services/progress.core";
 import { quizStudyCalls, type QuizStudyStore } from "@/services/quiz-study.core";
@@ -79,6 +86,7 @@ import type {
   DeviceSwitch,
   Member,
   MemberNotice,
+  OwnedCourse,
   PrivacyRequest,
 } from "@/services/member.types";
 import {
@@ -87,6 +95,7 @@ import {
   type OrderStore,
   type OrderWrite,
   type OwnOrder,
+  type OwnershipRefund,
   type PassReduction,
 } from "@/services/orders.core";
 import {
@@ -827,9 +836,171 @@ const databaseReviewerStore: ReviewerStudyStore = {
     }),
 };
 
+// ── Watching video Courses ──────────────────────────────────────────────────
+
+/** Courses from the database, each whole with its Modules and Lessons. */
+async function courseTrees(rows: (typeof schema.courses.$inferSelect)[]): Promise<CourseTree[]> {
+  if (rows.length === 0) return [];
+  const { courseModules, lessons } = schema;
+  const db = getDb();
+  const ids = rows.map((row) => row.id);
+  const [moduleRows, lessonRows] = await Promise.all([
+    db.select().from(courseModules).where(inArray(courseModules.courseId, ids)),
+    db
+      .select({ lesson: lessons })
+      .from(lessons)
+      .innerJoin(courseModules, eq(courseModules.id, lessons.moduleId))
+      .where(inArray(courseModules.courseId, ids)),
+  ]);
+  return rows.map((row) => {
+    const modules = moduleRows.filter((module) => module.courseId === row.id);
+    const moduleIds = new Set(modules.map((module) => module.id));
+    return {
+      course: courseFromRow(row),
+      modules,
+      lessons: lessonRows
+        .map(({ lesson }) => lesson)
+        .filter((lesson) => moduleIds.has(lesson.moduleId)),
+    };
+  });
+}
+
+const databaseCourseStore: CourseStudyStore = {
+  readExamSubjects: (examCode) =>
+    inDatabase(async () => {
+      const { subjects } = schema;
+      return getDb()
+        .select({ code: subjects.code, name: subjects.name })
+        .from(subjects)
+        .where(eq(subjects.examCode, examCode))
+        .orderBy(asc(subjects.position));
+    }),
+  readExamCourses: (examCode) =>
+    inDatabase(async () => {
+      const { courses } = schema;
+      return courseTrees(
+        await getDb().select().from(courses).where(eq(courses.examCode, examCode)),
+      );
+    }),
+  readCourse: (courseId) =>
+    inDatabase(async () => {
+      const { courses } = schema;
+      const rows = await getDb().select().from(courses).where(eq(courses.id, courseId));
+      return (await courseTrees(rows))[0] ?? null;
+    }),
+  readCourseOfLesson: (lessonId) =>
+    inDatabase(async () => {
+      const { courses, courseModules, lessons } = schema;
+      const rows = await getDb()
+        .select({ course: courses })
+        .from(lessons)
+        .innerJoin(courseModules, eq(courseModules.id, lessons.moduleId))
+        .innerJoin(courses, eq(courses.id, courseModules.courseId))
+        .where(eq(lessons.id, lessonId));
+      return (await courseTrees(rows.map(({ course }) => course)))[0] ?? null;
+    }),
+  readOwnedCourseIds: (userId) =>
+    inDatabase(async () => {
+      const { courseOwnerships } = schema;
+      const rows = await getDb()
+        .select({ courseId: courseOwnerships.courseId })
+        .from(courseOwnerships)
+        .where(eq(courseOwnerships.userId, userId));
+      return rows.map((row) => row.courseId);
+    }),
+  readMemberEmail: (userId) => databaseReviewerStore.readMemberEmail(userId),
+  readLessonProgress: (userId, lessonIds) =>
+    inDatabase(async () => {
+      const { lessonProgress } = schema;
+      const rows = await getDb()
+        .select()
+        .from(lessonProgress)
+        .where(
+          and(eq(lessonProgress.userId, userId), inArray(lessonProgress.lessonId, [...lessonIds])),
+        );
+      return rows.map(lessonRecordFromRow);
+    }),
+  saveLessonProgress: (userId, record, day) =>
+    inDatabase(() =>
+      getDb().transaction(async (tx) => {
+        const { lessons, lessonProgress, studyDays } = schema;
+        // Holding the Lesson keeps it from being deleted until the save is in.
+        const [lesson] = await tx
+          .select({ id: lessons.id })
+          .from(lessons)
+          .where(eq(lessons.id, record.lessonId))
+          .for("share");
+        if (!lesson) return false;
+        const doneAt = record.doneAt === null ? null : new Date(record.doneAt);
+        // The foreign key to members refuses a User the gate never let in. Two
+        // saves racing never move the furthest point back or undo done.
+        await tx
+          .insert(lessonProgress)
+          .values({
+            userId,
+            lessonId: record.lessonId,
+            positionSeconds: record.position,
+            furthestSeconds: record.furthest,
+            doneAt,
+            watchedAt: new Date(record.watchedAt),
+          })
+          .onConflictDoUpdate({
+            target: [lessonProgress.userId, lessonProgress.lessonId],
+            set: {
+              positionSeconds: sql`excluded.position_seconds`,
+              furthestSeconds: sql`greatest(${lessonProgress.furthestSeconds}, excluded.furthest_seconds)`,
+              doneAt: sql`coalesce(${lessonProgress.doneAt}, excluded.done_at)`,
+              watchedAt: sql`excluded.watched_at`,
+            },
+          });
+        await tx.insert(studyDays).values({ userId, day }).onConflictDoNothing();
+        return true;
+      }),
+    ),
+};
+
+/** Billing's "Your Courses" (ticket 07): the Member's own Course Ownerships, oldest first. */
+export const listOwnedCourses = async (userId: string): Promise<OwnedCourse[]> => {
+  const wanted = memberUserIdSchema.parse(userId);
+  const { courseOwnerships, courses, orders } = schema;
+  try {
+    const rows = await getDb()
+      .select({
+        courseId: courseOwnerships.courseId,
+        title: courses.title,
+        examCode: courses.examCode,
+        since: courseOwnerships.since,
+        orderReference: orders.reference,
+      })
+      .from(courseOwnerships)
+      .innerJoin(courses, eq(courses.id, courseOwnerships.courseId))
+      .leftJoin(orders, eq(orders.id, courseOwnerships.orderId))
+      .where(eq(courseOwnerships.userId, wanted))
+      .orderBy(asc(courseOwnerships.since), asc(courseOwnerships.courseId));
+    return rows.map((row) => ({ ...row, since: row.since.toISOString() }));
+  } catch (error) {
+    throw asDatabaseError(error);
+  }
+};
+
+/** Pure: a lesson_progress row as the Course calls and the calculator read it. */
+function lessonRecordFromRow(row: typeof schema.lessonProgress.$inferSelect): LessonRecord {
+  return {
+    lessonId: row.lessonId,
+    position: row.positionSeconds,
+    furthest: row.furthestSeconds,
+    doneAt: row.doneAt?.toISOString() ?? null,
+    watchedAt: row.watchedAt.toISOString(),
+  };
+}
+
 // ── Progress ────────────────────────────────────────────────────────────────
 
 const databaseProgressStore: ProgressStore = {
+  readExamCourses: (examCode) => databaseCourseStore.readExamCourses(examCode),
+  readOwnedCourseIds: (userId) => databaseCourseStore.readOwnedCourseIds(userId),
+  readAccessPasses: async (userId) =>
+    (await listAccessPasses(userId)).map(({ examCode, endsAt }) => ({ examCode, endsAt })),
   readExamContent: (examCode) =>
     inDatabase(async () => {
       const db = getDb();
@@ -863,9 +1034,10 @@ const databaseProgressStore: ProgressStore = {
       const db = getDb();
       const { cardMarks, cards, decks, quizAttempts, quizzes, reviewerPageViews, reviewerPdfs } =
         schema;
-      const { deckPositions, readerPositions, studyDays, topics } = schema;
-      // Each record is the Member's own, of content in this Exam.
-      const [marks, scores, views, deckPlaces, readerPlaces, days] = await Promise.all([
+      const { deckPositions, readerPositions, studyDays, topics, lessonProgress } = schema;
+      // Each record is the Member's own, of content in this Exam (any Lesson's
+      // progress: only the Courses that count are read from it).
+      const [marks, scores, views, deckPlaces, readerPlaces, days, lessonRows] = await Promise.all([
         db
           .select({ cardId: cardMarks.cardId, verdict: cardMarks.verdict, at: cardMarks.markedAt })
           .from(cardMarks)
@@ -910,6 +1082,7 @@ const databaseProgressStore: ProgressStore = {
           .innerJoin(topics, topicInExam(reviewerPdfs.topicId, examCode))
           .where(eq(readerPositions.userId, userId)),
         db.select({ day: studyDays.day }).from(studyDays).where(eq(studyDays.userId, userId)),
+        db.select().from(lessonProgress).where(eq(lessonProgress.userId, userId)),
       ]);
       return {
         cardMarks: marks.map(({ at, ...mark }) => ({ ...mark, markedAt: at.toISOString() })),
@@ -923,6 +1096,7 @@ const databaseProgressStore: ProgressStore = {
           ...place,
           savedAt: at.toISOString(),
         })),
+        lessonProgress: lessonRows.map(lessonRecordFromRow),
         studyDays: days.map(({ day }) => day),
       };
     }),
@@ -941,6 +1115,7 @@ export const noticeFromRow = (row: NoticeRow): MemberNotice => ({
   createdAt: row.createdAt.toISOString(),
   dismissedAt: row.dismissedAt?.toISOString() ?? null,
   reference: row.reference,
+  courseTitle: row.courseTitle,
 });
 
 /** A notice as a row to add: its `seq` is the table's to give. */
@@ -953,6 +1128,7 @@ export const noticeToRow = (notice: MemberNotice): Omit<NoticeRow, "seq"> => ({
   createdAt: new Date(notice.createdAt),
   dismissedAt: notice.dismissedAt === null ? null : new Date(notice.dismissedAt),
   reference: notice.reference,
+  courseTitle: notice.courseTitle,
 });
 
 const listNotices: MemberService["listNotices"] = async (userId) => {
@@ -1117,13 +1293,18 @@ const listMemberPlans: MemberService["listMemberPlans"] = async (userId) => {
   const wanted = memberUserIdSchema.parse(userId);
   try {
     const db = getDb();
-    const [exams, plans, targetExams, passes] = await Promise.all([
+    const { courses: courseTable } = schema;
+    const [exams, plans, targetExams, passes, courseRows, ownedCourseIds] = await Promise.all([
       readExams(db),
       readPlansOnSale(db),
       listTargetExams(wanted),
       listAccessPasses(wanted),
+      // The Courses on sale (ticket 06): plansExams keeps the Visible, priced ones.
+      db.select().from(courseTable).where(eq(courseTable.onSale, true)),
+      databaseCourseStore.readOwnedCourseIds(wanted),
     ]);
-    return plansExams({ exams, plans, targetExams, passes });
+    const courses = courseRows.map(courseFromRow);
+    return plansExams({ exams, plans, courses, ownedCourseIds, targetExams, passes });
   } catch (error) {
     throw asDatabaseError(error);
   }
@@ -1245,6 +1426,16 @@ export const databaseOrderStore: OrderStore = {
         .where(eq(schema.members.userId, userId));
       return row ? memberFromRow(row) : null;
     }),
+  readCourse: (courseId) =>
+    inDatabase(async () => {
+      if (!UUID.test(courseId)) return null;
+      const [row] = await getDb()
+        .select()
+        .from(schema.courses)
+        .where(eq(schema.courses.id, courseId));
+      return row ? courseFromRow(row) : null;
+    }),
+  readOwnedCourseIds: (userId) => databaseCourseStore.readOwnedCourseIds(userId),
   addOrder: ({ id, ...draft }) =>
     inDatabase(async () => {
       const { reference: _numbered, ...row } = orderToRow({ id, reference: "", ...draft });
@@ -1437,6 +1628,23 @@ async function holdOrder<T>(
         .orderBy(asc(memberTargetExams.seq))
     : [];
   const history = userId && pass ? await readPassHistory(tx, userId, examCode) : [];
+  // The Member's row is locked, so two outcomes for one Course take turns here.
+  const { courseOwnerships } = schema;
+  const theirCourse = userId && order.courseId ? { userId, courseId: order.courseId } : null;
+  const [owning] = theirCourse
+    ? await tx
+        .select()
+        .from(courseOwnerships)
+        .where(
+          and(
+            eq(courseOwnerships.userId, theirCourse.userId),
+            eq(courseOwnerships.courseId, theirCourse.courseId),
+          ),
+        )
+    : [];
+  const coursePaidOrders = theirCourse
+    ? await readPaidCourseOrders(tx, theirCourse.userId, theirCourse.courseId)
+    : [];
 
   const { write, result } = work({
     order,
@@ -1445,6 +1653,8 @@ async function holdOrder<T>(
     targetExams: targetExams.map(targetExamFromRow),
     history,
     refunds: await readOrderRefunds(tx, [orderId]),
+    ownership: owning ? courseOwnershipFromRow(owning) : null,
+    coursePaidOrders,
   });
   if (!write) return result;
 
@@ -1465,9 +1675,16 @@ async function holdOrder<T>(
       });
   }
   if (write.paid && member) await writePass(tx, member.userId, examCode, write.paid);
+  if (write.ownership && member) {
+    const { ownership, targetExam, activity } = write.ownership;
+    await tx.insert(courseOwnerships).values({ ...ownership, since: new Date(ownership.since) });
+    if (targetExam) await writeTargetExam(tx, member.userId, targetExam);
+    await tx.insert(schema.staffActivity).values(staffActivityToRow(activity));
+  }
   if (write.reduction && member) {
     await writeReduction(tx, member.userId, examCode, write.reduction);
   }
+  if (write.ownershipRefund) await writeOwnershipRefund(tx, write.ownershipRefund);
   if (write.activity)
     await tx.insert(schema.staffActivity).values(staffActivityToRow(write.activity));
   return result;
@@ -1495,6 +1712,46 @@ async function writeReduction(
   await tx.insert(schema.staffActivity).values(staffActivityToRow(write.activity));
 }
 
+/**
+ * A Member's Paid Orders for a Course in `tx`, oldest paid first, then by
+ * reference (ticket 07): what a refund and "Remove Course" check still holds
+ * the Course. The caller has locked the Member's row.
+ */
+export async function readPaidCourseOrders(
+  tx: Transaction,
+  userId: string,
+  courseId: string,
+): Promise<Pick<Order, "id" | "reference">[]> {
+  const { orders } = schema;
+  return tx
+    .select({ id: orders.id, reference: orders.reference })
+    .from(orders)
+    .where(and(eq(orders.userId, userId), eq(orders.courseId, courseId), eq(orders.status, "paid")))
+    .orderBy(asc(orders.paidAt), asc(orders.reference));
+}
+
+/**
+ * Writes a Course Order's full refund's change to the buyer's Course
+ * Ownership in `tx` (ticket 07): the Ownership deleted with its notice, or
+ * given by another Paid Order, which is no longer marked paidAlreadyOwned;
+ * and the Staff Activity, inside the transaction that locked the Member.
+ */
+async function writeOwnershipRefund(
+  tx: Transaction,
+  { userId, courseId, change, activity }: OwnershipRefund,
+): Promise<void> {
+  const { courseOwnerships, orders } = schema;
+  const theirs = and(eq(courseOwnerships.userId, userId), eq(courseOwnerships.courseId, courseId));
+  if (change.kind === "removed") {
+    await tx.delete(courseOwnerships).where(theirs);
+    await tx.insert(schema.memberNotices).values(noticeToRow(change.notice));
+  } else {
+    await tx.update(courseOwnerships).set({ orderId: change.orderId }).where(theirs);
+    await tx.update(orders).set({ paidAlreadyOwned: false }).where(eq(orders.id, change.orderId));
+  }
+  await tx.insert(schema.staffActivity).values(staffActivityToRow(activity));
+}
+
 export const databaseArm: MemberService = {
   isBetaTester,
   getOrCreateMember,
@@ -1514,6 +1771,8 @@ export const databaseArm: MemberService = {
   ...deckStudyCalls(databaseStudyStore),
   ...quizStudyCalls(databaseQuizStore),
   ...reviewerStudyCalls(databaseReviewerStore),
+  ...courseStudyCalls(databaseCourseStore),
+  listOwnedCourses,
   ...progressCalls(databaseProgressStore),
   listNotices,
   dismissNotice,

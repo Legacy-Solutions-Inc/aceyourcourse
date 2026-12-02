@@ -1,5 +1,13 @@
 import { z } from "zod";
 
+import {
+  COURSE_DESCRIPTION_MAX,
+  COURSE_TITLE_MAX,
+  LESSON_NOTES_MAX,
+  LESSON_TITLE_MAX,
+  MODULE_TITLE_MAX,
+  videoFileRefusal,
+} from "@/lib/courses/course-rules";
 import { parsePeso } from "@/lib/admin/peso";
 import { fullTitle, WHOLE_TITLE_MAX } from "@/lib/admin/seo-check";
 import {
@@ -20,6 +28,7 @@ import { variationLabel } from "@/lib/catalogue/price";
 import {
   type AdminError,
   ORDER_RANGES,
+  ORDER_ITEM_FILTERS,
   ORDER_STATUS_FILTERS,
   type RequiredRole,
   type StaffActor,
@@ -39,6 +48,7 @@ import {
   type QuizChoice,
 } from "@/lib/quizzes/quiz-rules";
 import type { ContentCounts, TopicContent } from "@/services/content.types";
+import { COURSE_ACCESS } from "@/services/courses.types";
 import {
   EXAM_PAGE_SECTIONS,
   FAQ_ANSWER_MAX,
@@ -340,6 +350,9 @@ export const userListQuerySchema = z.object({
 /** A Member's User id, as the Users screens address them. Anything else is no Member's. */
 export const memberIdSchema = z.string().uuid();
 
+/** A Course's id, as the Courses table keys them (Phase 5, ticket 07). */
+export const courseIdSchema = z.string().uuid();
+
 /** The longest reason Staff Activity keeps for a Users action. */
 export const REASON_MAX = 500;
 export const REASON_MISSING = "ENTER A REASON · IT’S SAVED IN STAFF ACTIVITY";
@@ -422,6 +435,16 @@ export const endAccessInputSchema = z.object({
   reason: reasonSchema,
 });
 
+/**
+ * "Give Course" and "Remove Course" (Phase 5, ticket 07): the Member and the
+ * Course, any text, so an id that isn't one answers not-found or a refusal.
+ */
+export const courseOwnershipInputSchema = z.object({
+  userId: passMemberId,
+  courseId: z.string().max(100),
+});
+
+export type CourseOwnershipInput = z.input<typeof courseOwnershipInputSchema>;
 export type GrantAccessInput = z.input<typeof grantAccessInputSchema>;
 export type ExtendAccessInput = z.input<typeof extendAccessInputSchema>;
 export type EndAccessInput = z.input<typeof endAccessInputSchema>;
@@ -1194,13 +1217,15 @@ function andList(parts: readonly (string | null)[]): string | null {
 
 /**
  * Pure: why the Exam can't be deleted, or null when it can: while any Product
- * belongs to it, Live, Coming Soon or hidden, or while any of its Topics has
- * a deck, quiz or Reviewer PDF (Phase 3; Hidden and Draft ones too).
+ * belongs to it, Live, Coming Soon or hidden, while any of its Topics has a
+ * deck, quiz or Reviewer PDF (Phase 3; Hidden and Draft ones too), or while
+ * any video Course belongs to it (Phase 5, Hidden ones too).
  */
 export function examDeleteBlocker(
   exam: string,
   count: number,
   content: ContentCounts,
+  courses = 0,
 ): string | null {
   if (count > 0) {
     const belong = count === 1 ? "belongs" : "belong";
@@ -1208,13 +1233,20 @@ export function examDeleteBlocker(
     return `${productCount(count)} ${belong} to ${exam}. Move or delete ${them} first.`;
   }
   const held = contentList(content);
-  return held ? `${exam} has Member App content: ${held}. Delete it first.` : null;
+  if (held) return `${exam} has Member App content: ${held}. Delete it first.`;
+  return courses > 0
+    ? `${courseCount(courses)} ${courses === 1 ? "belongs" : "belong"} to ${exam}. Move or delete ${courses === 1 ? "it" : "them"} first.`
+    : null;
 }
+
+/** Pure: "1 Course", "3 Courses": video Courses (Phase 5). */
+const courseCount = (count: number) => `${count} ${count === 1 ? "Course" : "Courses"}`;
 
 /**
  * Pure: why the Subject can't be deleted, or null when it can: while a
  * Product is tagged with it, while any of its Topics has a deck, quiz or
- * Reviewer PDF (Phase 3), or while it's its Exam's only Subject. Its empty
+ * Reviewer PDF (Phase 3), while a video Course uses it (Phase 5), or while
+ * it's its Exam's only Subject. Its empty
  * Topics go with it.
  */
 export function subjectDeleteBlocker({
@@ -1222,10 +1254,13 @@ export function subjectDeleteBlocker({
   subject,
   products: count,
   content,
+  courses = 0,
   subjects,
 }: {
   exam: string;
   subject: string;
+  /** How many video Courses use the Subject (Phase 5), Hidden ones too. */
+  courses?: number;
   /** How many Products are tagged with the Subject. */
   products: number;
   /** The Member App content its Topics hold, Hidden and Draft included. */
@@ -1240,6 +1275,10 @@ export function subjectDeleteBlocker({
   }
   const held = contentList(content);
   if (held) return `${subject} has Member App content: ${held}. Delete it first.`;
+  if (courses > 0) {
+    const use = courses === 1 ? "uses" : "use";
+    return `${courseCount(courses)} ${use} ${subject}. Move or delete ${courses === 1 ? "it" : "them"} first.`;
+  }
   return subjects <= 1
     ? `${exam} needs at least one Subject. Add another before deleting this one.`
     : null;
@@ -2142,6 +2181,8 @@ export const orderListQuerySchema = z.object({
   invoiceRequested: z.boolean(),
   paidAfterExpiry: z.boolean(),
   paidWithoutAccount: z.boolean(),
+  paidAlreadyOwned: z.boolean(),
+  item: z.enum(ORDER_ITEM_FILTERS),
 });
 
 /** An Order's reference, as an address carries it: any text, so one that isn't an Order's answers not-found. */
@@ -2162,3 +2203,158 @@ export type OrderNoteInput = z.input<typeof orderNoteInputSchema>;
 
 /** The Order "Check status with PayMongo" is for. */
 export const orderReferenceInputSchema = z.object({ reference: orderReference });
+
+// ── Courses (Phase 5, ticket 01) ────────────────────────────────────────────
+// The Course builder (spec, Phase 5 planning decisions → A Course, The Course
+// builder): any Staff User makes Courses, their Modules and their Lessons.
+// Nothing here writes how Members get a Course, its price or On sale: only an
+// Owner will, from ticket 06.
+
+/** A title as saved: trimmed, with single spaces, 1–`max` characters. */
+const courseTitle = (max: number, blank: string) =>
+  z
+    .string({ invalid_type_error: blank, required_error: blank })
+    .max(2000, `KEEP IT TO ${max} CHARACTERS`)
+    .transform((text) => text.trim().replace(/\s+/g, " "))
+    .pipe(z.string().min(1, blank).max(max, `KEEP IT TO ${max} CHARACTERS`));
+
+/** Plain text with line breaks, as saved: Windows line ends made plain, trimmed; may be empty. */
+const plainText = (max: number) =>
+  z
+    .string()
+    .max(max * 2, `KEEP IT TO ${max.toLocaleString("en-PH")} CHARACTERS`)
+    .transform((text) => text.replace(/\r\n?/g, "\n").trim())
+    .pipe(z.string().max(max, `KEEP IT TO ${max.toLocaleString("en-PH")} CHARACTERS`));
+
+const courseId = z.string().uuid("THAT COURSE ISN’T THERE · RELOAD THE PAGE");
+const moduleId = z.string().uuid("THAT MODULE ISN’T THERE · RELOAD THE PAGE");
+const lessonId = z.string().uuid("THAT LESSON ISN’T THERE · RELOAD THE PAGE");
+
+/**
+ * Course settings' fields: the title, description, Exam and one of its
+ * Subjects (picked from the list, checked against the Exam by the seam), and
+ * the cover: null for none, the Course's own cover (kept), or a finished
+ * "course-cover" upload's path.
+ */
+const courseFormFields = z.object({
+  title: courseTitle(COURSE_TITLE_MAX, "ENTER THE COURSE’S TITLE"),
+  description: plainText(COURSE_DESCRIPTION_MAX),
+  exam: examCode.transform(typedCode),
+  subject: z
+    .string({ invalid_type_error: "PICK A SUBJECT", required_error: "PICK A SUBJECT" })
+    .trim()
+    .min(1, "PICK A SUBJECT")
+    .max(40, "PICK A SUBJECT")
+    .transform(typedCode),
+  cover: z.string().trim().min(1).max(2000).nullable(),
+});
+
+/** "+ New course": its settings. It starts Hidden and Included in its Exam's All-Access. */
+export const newCourseFormSchema = courseFormFields;
+export type NewCourseForm = z.input<typeof newCourseFormSchema>;
+
+/** "Save" in Course settings: the Course and its settings, with the stamp it opened with. */
+export const courseFormSchema = courseFormFields.extend({ id: courseId });
+export type CourseForm = z.input<typeof courseFormSchema>;
+
+/** Delete: the Course. */
+export const courseIdInputSchema = z.object({ id: courseId });
+
+/** "Course visible to members", a single toggle. */
+export const courseVisibilityInputSchema = z.object({ course: courseId, visible: flag });
+
+// Selling a Course (Owners only; Phase 5, ticket 06): how Members get it, in
+// Course settings; its price and On sale, on Plans & prices → One-time
+// purchases. A price follows a Plan's rules: whole pesos from ₱1 to ₱99,999.
+
+/** "How members get it": Included in its Exam's All-Access, or Sold separately. */
+export const courseAccessInputSchema = z.object({ id: courseId, access: z.enum(COURSE_ACCESS) });
+
+/** A One-time purchase's price, as typed ("1,499"): the seam reads it as a Plan's price. */
+export const coursePriceInputSchema = z.object({
+  id: courseId,
+  price: z.union([z.string().max(40), z.number()]),
+});
+
+/** A One-time purchase's price with its rules: whole pesos, ₱1 to ₱99,999, in centavos. */
+export const coursePriceFormSchema = z
+  .object({ id: courseId, price: planPrice })
+  .transform(({ id, price }) => ({ id, priceCentavos: price }));
+
+/** A One-time purchase's On sale switch. */
+export const courseOnSaleInputSchema = z.object({ id: courseId, onSale: onOrOff });
+
+/** "+ Module": the Course and the new Module's title. */
+export const newCourseModuleFormSchema = z.object({
+  course: courseId,
+  title: courseTitle(MODULE_TITLE_MAX, "ENTER THE MODULE’S TITLE"),
+});
+export type NewCourseModuleForm = z.input<typeof newCourseModuleFormSchema>;
+
+/** A Module's title, edited in place. */
+export const courseModuleFormSchema = z.object({
+  id: moduleId,
+  title: courseTitle(MODULE_TITLE_MAX, "ENTER THE MODULE’S TITLE"),
+});
+export type CourseModuleForm = z.input<typeof courseModuleFormSchema>;
+
+/** ▲▼ on a Module, or its delete. */
+export const courseModuleMoveInputSchema = reviewMoveSchema.extend({ id: moduleId });
+export const courseModuleIdInputSchema = z.object({ id: moduleId });
+
+/** "+ Lesson": the Module and the new Lesson's title. */
+export const newLessonFormSchema = z.object({
+  module: moduleId,
+  title: courseTitle(LESSON_TITLE_MAX, "ENTER THE LESSON’S TITLE"),
+});
+export type NewLessonForm = z.input<typeof newLessonFormSchema>;
+
+/** "Save" in the Lesson editor: its title, notes and Free Preview, with the stamp it opened with. */
+export const lessonFormSchema = z.object({
+  id: lessonId,
+  title: courseTitle(LESSON_TITLE_MAX, "ENTER THE LESSON’S TITLE"),
+  notes: plainText(LESSON_NOTES_MAX),
+  freePreview: flag,
+});
+export type LessonForm = z.input<typeof lessonFormSchema>;
+
+/** ▲▼ on a Lesson, within its Module; "Move to Module…"; Publish or Unpublish; Delete. */
+export const lessonMoveInputSchema = reviewMoveSchema.extend({ id: lessonId });
+export const lessonToModuleInputSchema = z.object({ id: lessonId, module: moduleId });
+export type LessonToModuleInput = z.input<typeof lessonToModuleInputSchema>;
+export const lessonPublishInputSchema = z.object({ id: lessonId, published: flag });
+export const lessonIdInputSchema = z.object({ id: lessonId });
+
+/**
+ * "Upload video" or "Replace video" (ticket 02): the Lesson and the file
+ * picked, by its name, type and size, checked (an MP4 or MOV of up to 4 GB)
+ * before upload permission is asked. The file itself never reaches us.
+ */
+export const lessonUploadInputSchema = z
+  .object({
+    id: lessonId,
+    name: z.string().trim().min(1).max(500),
+    type: z.string().max(200),
+    size: z.number().int().nonnegative(),
+  })
+  .superRefine((file, context) => {
+    const reason = videoFileRefusal(file);
+    if (reason) context.addIssue({ code: z.ZodIssueCode.custom, path: ["file"], message: reason });
+  });
+export type LessonUploadInput = z.input<typeof lessonUploadInputSchema>;
+
+/** The browser's word on an upload it sent (ticket 02): the Lesson, its video's id, and how it went. */
+export const lessonUploadOutcomeInputSchema = z.object({
+  id: lessonId,
+  video: z.string().trim().min(1).max(200),
+  outcome: z.enum(["sent", "failed"]),
+});
+export type LessonUploadOutcomeInput = z.input<typeof lessonUploadOutcomeInputSchema>;
+
+/** The word a Lesson's delete must be confirmed with, typed exactly. */
+export const DELETE_WORD = "DELETE";
+
+/** Delete, as its Server Action takes it: the Lesson, and DELETE typed to confirm. */
+export const lessonDeleteInputSchema = lessonIdInputSchema.extend({
+  confirm: z.literal(DELETE_WORD, { errorMap: () => ({ message: "TYPE DELETE TO CONFIRM" }) }),
+});
