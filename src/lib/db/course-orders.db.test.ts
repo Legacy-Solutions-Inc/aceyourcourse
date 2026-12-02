@@ -16,8 +16,11 @@ const database = await openTestDatabase();
 const ZZ = "ZZ";
 const id = () => crypto.randomUUID();
 const CHECK = "23514";
-/** ON DELETE RESTRICT refuses with restrict_violation. */
-const RESTRICTED = "23001";
+/**
+ * ON DELETE RESTRICT refuses with foreign_key_violation on Postgres 17 (CI and
+ * hosted, supabase/config.toml), and with restrict_violation from Postgres 18.
+ */
+const RESTRICTED = ["23503", "23001"];
 
 /** A fixture Exam with a Subject, a 30-day Plan and a Course; gives their ids. */
 async function fixtures(tx: TransactionSql) {
@@ -129,6 +132,6 @@ describeWithDatabase("Orders hold one Plan or one Course", database, (db) => {
       await insertOrder(tx, { planId: null, courseId, days: null });
       return failsWith(tx, (sp) => sp`delete from courses where id = ${courseId}`);
     });
-    expect(outcome).toBe(RESTRICTED);
+    expect(RESTRICTED).toContain(outcome);
   });
 });

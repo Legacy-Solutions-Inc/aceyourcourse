@@ -3,7 +3,7 @@ import { expect as baseExpect, type Page, test } from "@playwright/test";
 import path from "node:path";
 
 import { paths } from "../../src/paths";
-import { resetSampleData, signInAs } from "./helpers";
+import { LIVE, resetSampleData, signInAs } from "./helpers";
 
 // Courses & videos (Phase 5, tickets 01 and 02; stories 156, 174–178, 187),
 // on the sample data with the video fake: an Editor builds a Course for CE ·
@@ -135,6 +135,9 @@ test.describe("an Editor", () => {
   test("uploads a Lesson's video, previews it, publishes the Lesson and makes the Course Visible", async ({
     page,
   }) => {
+    // A live server has no video fake, and CI sets no VdoCipher secret, so its
+    // Lesson editor reads "Connect the video service to upload".
+    test.skip(LIVE, "The video fake uploads on the sample data only.");
     await signInAs(page, "editor", paths.admin.newCourse);
     await page.getByLabel("COURSE TITLE").fill("PSAD Video Lectures");
     await page.getByLabel("SUBJECT").selectOption("PSAD");
