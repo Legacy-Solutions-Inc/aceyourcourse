@@ -23,7 +23,8 @@ import type {
 // - deleteVideo: DELETE /videos?videos={id} (VdoCipher keeps it in its trash
 //   for 7 days).
 // - playbackPass: POST /videos/{id}/otp with a 5-minute OTP whose annotate
-//   draws the watermark text drifting across the video.
+//   draws the watermark text drifting across the video twice, once dark and
+//   once light, so it reads on white lecture slides and dark footage alike.
 // The API secret is sent only as the Authorization header ("Apisecret …"). It
 // stays on the server: this module is server-only, and nothing it logs or
 // answers carries the secret or VdoCipher's raw response.
@@ -47,6 +48,32 @@ const OTP_TTL_SECONDS = 300;
 
 /** A VdoCipher video id, before it goes in a URL: letters and digits (32 hex in practice). */
 const VIDEO_ID = /^[A-Za-z0-9]{1,64}$/;
+
+/**
+ * The watermark's colours (UAT V-17): one copy dark, one light, drifting
+ * independently, so at least one reads whatever is on screen. A single white
+ * copy at 60% opacity vanished on white lecture slides; with two copies each
+ * is a little lighter (50%), so together they cover no more of the lesson.
+ */
+const WATERMARK_COLORS = ["0x000000", "0xFFFFFF"] as const;
+
+/**
+ * Pure: VdoCipher's annotate value for the watermark text, a JSON string of
+ * one moving-text item per colour. VdoCipher reads alpha, size and interval
+ * (milliseconds between moves) as strings, and the colour as a "0x" hex string.
+ */
+function watermarkAnnotation(text: string): string {
+  return JSON.stringify(
+    WATERMARK_COLORS.map((color) => ({
+      type: "rtext",
+      text,
+      alpha: "0.50",
+      color,
+      size: "15",
+      interval: "5000",
+    })),
+  );
+}
 
 export interface VdoCipherClientOptions {
   /** VDOCIPHER_API_SECRET. */
@@ -166,16 +193,7 @@ export function createVdoCipherClient({
 
   async function playbackPass(videoId: string, watermark: string): Promise<PlaybackPass | null> {
     if (!VIDEO_ID.test(videoId)) return null;
-    const annotate = JSON.stringify([
-      {
-        type: "rtext",
-        text: watermark,
-        alpha: "0.60",
-        color: "0xFFFFFF",
-        size: "15",
-        interval: "5000",
-      },
-    ]);
+    const annotate = watermarkAnnotation(watermark);
     const answer = await call(`/videos/${videoId}/otp`, {
       method: "POST",
       body: JSON.stringify({ ttl: OTP_TTL_SECONDS, annotate }),

@@ -172,9 +172,21 @@ describe("the VdoCipher client", () => {
   });
 
   describe("a playback pass", () => {
-    it("asks for an OTP carrying the watermark as moving text, and gives the OTP and playback info", async () => {
+    const WATERMARK = "a@b.com · AYC-1234";
+    /** The watermark twice, dark then light, so one reads on white slides and one on dark footage (UAT V-17). */
+    const watermarkItems = (text: string) =>
+      ["0x000000", "0xFFFFFF"].map((color) => ({
+        type: "rtext",
+        text,
+        alpha: "0.50",
+        color,
+        size: "15",
+        interval: "5000",
+      }));
+
+    it("asks for an OTP carrying the watermark as moving text, dark and light, and gives the OTP and playback info", async () => {
       const { client, request } = clientAnswering(answer(200, otp));
-      const pass = await client.playbackPass(VIDEO, "editor@example.com");
+      const pass = await client.playbackPass(VIDEO, WATERMARK);
       expect(pass).toEqual({ kind: "vdocipher", otp: otp.otp, playbackInfo: otp.playbackInfo });
       const sent = request();
       expect(sent.method).toBe("POST");
@@ -184,25 +196,52 @@ describe("the VdoCipher client", () => {
       const body = sent.body as { ttl: number; annotate: string };
       expect(body.ttl).toBe(300);
       // annotate is itself JSON, serialised again (VdoCipher, Watermark).
-      expect(JSON.parse(body.annotate)).toEqual([
-        {
-          type: "rtext",
-          text: "editor@example.com",
-          alpha: "0.60",
-          color: "0xFFFFFF",
-          size: "15",
-          interval: "5000",
-        },
-      ]);
+      expect(JSON.parse(body.annotate)).toEqual(watermarkItems(WATERMARK));
     });
+
+    it("keeps quotes, a backslash, < & and non-ASCII in the watermark as valid JSON, unchanged", async () => {
+      const awkward = 'Ñoño "Q" \\ <b> & 日本 · AYC-1234';
+      const { client, request } = clientAnswering(answer(200, otp));
+      expect(await client.playbackPass(VIDEO, awkward)).not.toBeNull();
+      const { annotate } = request().body as { annotate: string };
+      const items = JSON.parse(annotate) as { text: string }[];
+      expect(items).toEqual(watermarkItems(awkward));
+      expect(items.map((item) => item.text)).toEqual([awkward, awkward]);
+    });
+
+    it.each(["../x", "", "abc/def", "a".repeat(65)])(
+      "gives no pass for the malformed video id %j, without calling VdoCipher",
+      async (videoId) => {
+        const { client, fetch } = clientAnswering(answer(200, otp));
+        expect(await client.playbackPass(videoId, WATERMARK)).toBeNull();
+        expect(fetch).not.toHaveBeenCalled();
+      },
+    );
 
     it("gives no pass when VdoCipher refuses, and never puts the secret anywhere but the header", async () => {
       const { client, fetch, log, request } = clientAnswering(answer(403, refused));
       expect(await client.playbackPass(VIDEO, "editor@example.com")).toBeNull();
       const sent = request();
       expect(everythingBut(sent.headers, { url: sent.url, body: sent.body })).not.toContain(SECRET);
+      expect(log).toHaveBeenCalledOnce();
       expect(JSON.stringify(log.mock.calls)).not.toContain(SECRET);
       expect(fetch).toHaveBeenCalledOnce();
+    });
+
+    it("gives no pass when VdoCipher can't be reached in time, logging it without the secret", async () => {
+      const { client, log } = clientAnswering(new DOMException("timed out", "TimeoutError"));
+      expect(await client.playbackPass(VIDEO, WATERMARK)).toBeNull();
+      expect(log).toHaveBeenCalledOnce();
+      expect(JSON.stringify(log.mock.calls)).not.toContain(SECRET);
+    });
+
+    it("gives no pass for an answer in the wrong shape, logging it without the secret or the answer", async () => {
+      const { client, log } = clientAnswering(answer(200, { otp: "", rawField: "raw-answer" }));
+      expect(await client.playbackPass(VIDEO, WATERMARK)).toBeNull();
+      expect(log).toHaveBeenCalledOnce();
+      const logged = JSON.stringify(log.mock.calls);
+      expect(logged).not.toContain(SECRET);
+      expect(logged).not.toContain("raw-answer");
     });
   });
 
