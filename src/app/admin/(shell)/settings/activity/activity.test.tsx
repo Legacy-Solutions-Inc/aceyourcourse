@@ -120,3 +120,80 @@ describe("the Staff Activity page", () => {
     );
   });
 });
+
+// The Refused sign-ins tab beside it (UAT A-05): the sign-ins the Staff Guard
+// refused, for Owners only; any other tab value shows Staff Activity.
+describe("the Refused sign-ins tab", () => {
+  /** Records `count` refusals in the sample store, oldest first, a minute apart. */
+  function refuse(count: number) {
+    getSampleStore().deniedSignIns = Array.from({ length: count }, (_, index) => ({
+      id: `10000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+      email: `user${index + 1}@example.com`,
+      reason: index % 2 === 0 ? ("not-staff" as const) : ("invite-expired" as const),
+      at: new Date(Date.UTC(2026, 11, 9, 2, index)).toISOString(),
+    }));
+  }
+
+  const rows = () => screen.getAllByRole("row").slice(1);
+
+  it("shows an Owner the refused sign-ins, newest first, with the tab marked", async () => {
+    refuse(2);
+    signInAs(OWNER);
+    render(await activityPage({ tab: "refused" }));
+
+    expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { current: "page" })).toHaveTextContent("REFUSED SIGN-INS");
+    expect(screen.getByRole("heading", { level: 2, name: "REFUSED SIGN-INS" })).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Staff Activity" })).toBeNull();
+    const [newest, older] = rows();
+    expect(newest).toHaveTextContent("user2@example.com");
+    expect(newest).toHaveTextContent("Invite expired");
+    expect(older).toHaveTextContent("user1@example.com");
+    expect(older).toHaveTextContent("Not Staff");
+  });
+
+  it("pages 50 at a time, the older page by the cursor", async () => {
+    refuse(51);
+    signInAs(OWNER);
+    render(await activityPage({ tab: "refused" }));
+    expect(rows()).toHaveLength(50);
+    const older = screen.getByRole("link", { name: "Older" });
+    expect(older).toHaveAttribute("href", "/admin/settings/activity?tab=refused&before=2");
+  });
+
+  it("says when there are none yet", async () => {
+    signInAs(OWNER);
+    render(await activityPage({ tab: "refused" }));
+    expect(screen.getByText("No refused sign-ins yet.")).toBeInTheDocument();
+  });
+
+  it.each(["abc", "-5", "1.5"])("shows the first page for before=%j", async (before) => {
+    refuse(3);
+    signInAs(OWNER);
+    render(await activityPage({ tab: "refused", before }));
+    expect(rows()).toHaveLength(3);
+  });
+
+  it("shows Staff Activity, marked, for any other tab value", async () => {
+    refuse(1);
+    signInAs(OWNER);
+    render(await activityPage({ tab: "nonsense" }));
+    expect(screen.getByRole("heading", { level: 2, name: "STAFF ACTIVITY" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { current: "page" })).toHaveTextContent("STAFF ACTIVITY");
+    expect(screen.queryByText("user1@example.com")).toBeNull();
+  });
+
+  it("sends an Editor to the 403 screen, before anything is read", async () => {
+    refuse(1);
+    signInAs(EDITOR);
+    await expect(activityPage({ tab: "refused" })).rejects.toThrow(
+      "NEXT_REDIRECT /admin/denied?reason=owners-only",
+    );
+  });
+
+  it("sends a signed-out visitor to sign in, coming back to the tab and page", async () => {
+    await expect(activityPage({ tab: "refused", before: "7" })).rejects.toThrow(
+      `NEXT_REDIRECT /admin/sign-in?next=${encodeURIComponent("/admin/settings/activity?tab=refused&before=7")}`,
+    );
+  });
+});

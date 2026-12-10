@@ -161,6 +161,8 @@ const READS = [
   "getOrderForAdmin",
   // The Staff Activity list itself (Phase 4, ticket 15): reading it records nothing.
   "listStaffActivity",
+  // The Staff Guard's refused sign-ins, beside it (UAT A-05): reading them records nothing.
+  "listRefusedSignIns",
   // The Course builder's list and one Course (Phase 5, ticket 01).
   "listCoursesForAdmin",
   "getCourseForAdmin",

@@ -143,6 +143,24 @@ describe("Staff Guard (sample mode)", () => {
     });
   });
 
+  describe("admit, then the Refused sign-ins list (UAT A-05)", () => {
+    it("refuses an email that isn't Staff, and an Owner then sees it first among the refused sign-ins", async () => {
+      const { admit } = await loadGuard();
+      const { listRefusedSignIns } = await import("@/services/admin");
+      await expect(admit({ email: JUAN, name: "Juan Dela Cruz" })).rejects.toThrow(
+        redirectsTo("/admin/denied?reason=not-staff"),
+      );
+      const listed = await listRefusedSignIns(
+        { email: OWNER, name: "Angel Rose L. Lepaña", role: "owner" },
+        { before: null },
+      );
+      expect(listed).toMatchObject({
+        ok: true,
+        value: { entries: [{ email: JUAN, reason: "not-staff" }], olderBefore: null },
+      });
+    });
+  });
+
   describe("requireOwner", () => {
     it("lets the Owner in", async () => {
       signInAs(OWNER);

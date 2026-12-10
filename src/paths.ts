@@ -158,6 +158,12 @@ export const paths = {
      */
     staffActivity: "/admin/settings/activity",
     /**
+     * The Staff Activity screen's Refused sign-ins tab (Owners only; UAT
+     * A-05), with its cursor in the search params
+     * (src/lib/admin/refused-sign-ins-view.ts).
+     */
+    refusedSignIns: "/admin/settings/activity?tab=refused",
+    /**
      * Users (Owners only): the Users list (ticket 16), with its search, filter
      * and page in the search params (src/lib/admin/users-list.ts).
      */

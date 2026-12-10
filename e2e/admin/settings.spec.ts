@@ -344,3 +344,46 @@ test("an Editor is refused Staff Activity with the owners-only 403 screen", asyn
   await page.goto(paths.admin.staffActivity);
   await expect(page).toHaveURL(/\/admin\/denied\?reason=owners-only$/);
 });
+
+// Refused sign-ins (UAT A-05): beside Staff Activity, Owners only. A User who
+// isn't Staff is told "This attempt was logged", and the Owner finds it here.
+test("a refused sign-in is at the top of the Owner's Refused sign-ins tab", async ({
+  page,
+  browser,
+}) => {
+  test.skip(LIVE, "The Sign in as list's refused User exists in sample mode only.");
+  const refusedContext = await browser.newContext();
+  try {
+    const refused = await refusedContext.newPage();
+    await signInAs(refused, "not-staff");
+    await expect(refused).toHaveURL(/\/admin\/denied\?reason=not-staff$/);
+    await expect(refused.getByText(/^THIS ATTEMPT WAS LOGGED · /)).toBeVisible();
+  } finally {
+    await refusedContext.close();
+  }
+
+  await signInAs(page, "owner", paths.admin.staffActivity);
+  await expect(page).toHaveURL(/\/admin\/settings\/activity$/);
+  await page
+    .getByRole("navigation", { name: "Activity" })
+    .getByRole("link", { name: "REFUSED SIGN-INS" })
+    .click();
+  await expect(page).toHaveURL(/\/admin\/settings\/activity\?tab=refused$/);
+  await expect(page.getByRole("heading", { level: 2, name: "REFUSED SIGN-INS" })).toBeVisible();
+  const top = page.getByRole("table", { name: "Refused sign-ins" }).getByRole("row").nth(1);
+  await expect(top).toContainText(sampleEmail("not-staff"));
+  await expect(top).toContainText("Not Staff");
+  // Read-only: nothing on the list offers an action.
+  await expect(
+    page.getByRole("region", { name: "REFUSED SIGN-INS" }).getByRole("button"),
+  ).toHaveCount(0);
+});
+
+test("an Editor is refused the Refused sign-ins tab with the owners-only 403 screen", async ({
+  page,
+}) => {
+  await signInAs(page, "editor");
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto(paths.admin.refusedSignIns);
+  await expect(page).toHaveURL(/\/admin\/denied\?reason=owners-only$/);
+});
