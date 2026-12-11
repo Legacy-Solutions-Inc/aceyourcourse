@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Settings → Activity has two tabs: "Staff Activity" (default, unchanged) and "Refused sign-ins" (`?tab=refused`)
 - [ ] The tab lists refused attempts newest first, 50 per page, with keyset paging on `seq` (an "Older" link)
