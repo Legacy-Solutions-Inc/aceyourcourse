@@ -5,6 +5,16 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # Docs, notes and repo tooling hold no JavaScript to analyse (as in ci.yml).
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - ".scratch/**"
+      - ".claude/**"
+      - ".husky/**"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/CODEOWNERS"
+      - "LICENSE"
   schedule:
     - cron: "0 6 * * 1" # Weekly, Mondays at 06:00 UTC
 

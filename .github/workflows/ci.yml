@@ -21,6 +21,39 @@ env:
 # shards: each shard is its own job, with its own server and its own data, and
 # every Admin spec resets that data before each test (CONVENTIONS §6).
 jobs:
+  # Which kind of change a pull request is. One that touches only docs, notes
+  # and repo tooling (markdown, docs/, .scratch/, .claude/, .husky/, the issue
+  # templates) can't change what the app does, so the database and e2e jobs
+  # skip it; a skipped job counts as passed. `verify` still runs on every
+  # change: its unit tests scan every file for secrets and read the README and
+  # the production runbook. Pushes to main and dev always run everything.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      app: ${{ github.event_name != 'pull_request' || steps.filter.outputs.app == 'true' }}
+    steps:
+      - id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v3
+        with:
+          # A file counts as "app" when it matches every pattern: anything
+          # not excluded below.
+          predicate-quantifier: every
+          filters: |
+            app:
+              - '**'
+              - '!**/*.md'
+              - '!docs/**'
+              - '!.scratch/**'
+              - '!.claude/**'
+              - '!.husky/**'
+              - '!.github/ISSUE_TEMPLATE/**'
+              - '!.github/CODEOWNERS'
+              - '!LICENSE'
+
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -43,6 +76,8 @@ jobs:
   # Google's client id and secret are unset here: the CLI warns and starts
   # anyway.
   database:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -79,6 +114,8 @@ jobs:
   # Supabase and database values. A failed job keeps its test-results folder
   # (traces and page snapshots) for a week.
   e2e-website:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -99,6 +136,8 @@ jobs:
 
   e2e-admin:
     name: e2e-admin (sample data, shard ${{ matrix.shard }} of 2)
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -125,6 +164,8 @@ jobs:
   # stands in for Google. They change the Beta Tester list, so they run one at
   # a time, each resetting the sample data first.
   e2e-member-app:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -150,6 +191,8 @@ jobs:
   # playwright.config.ts refuses any PLAYWRIGHT_* value that isn't local.
   e2e-admin-live:
     name: e2e-admin (live on the local Supabase, shard ${{ matrix.shard }} of 3)
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -195,6 +238,8 @@ jobs:
   # takes Google's path after sign-in. Set up like e2e-admin-live.
   e2e-member-app-live:
     name: e2e-member-app (live on the local Supabase, shard ${{ matrix.shard }} of 2)
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
