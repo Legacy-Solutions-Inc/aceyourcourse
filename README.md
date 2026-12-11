@@ -235,7 +235,7 @@ Website. Tests do the same with `POST /api/dev/sample-data/reset`. On the
 database, both re-seed it as `pnpm db:reset` does (the catalogue, the sample
 Staff, no Staff Activity), and refuse unless `DATABASE_URL` points at this
 machine (`localhost` or `127.0.0.1`). Live, the route works only on a local
-database outside production, for a signed-in Staff User (CI's e2e), and is
+database outside production, for a signed-in Staff User (the live e2e), and is
 404 everywhere else.
 
 **Restarts.** Without a database, the sample data lives only in the dev
