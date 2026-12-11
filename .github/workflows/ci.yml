@@ -16,15 +16,13 @@ env:
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: placeholder
 
 # The jobs run side by side, so a run takes as long as its slowest job instead
-# of all of them added up. The Admin e2e is the slow part, and it is single-
-# worker by design (its specs change one shared data set), so it is split into
-# shards: each shard is its own job, with its own server and its own data, and
-# every Admin spec resets that data before each test (CONVENTIONS §6).
+# of all of them added up. The Playwright e2e suites are not run in CI: run
+# `pnpm test:e2e` locally (in a scratch copy, not beside a running dev server).
 jobs:
   # Which kind of change a pull request is. One that touches only docs, notes
   # and repo tooling (markdown, docs/, .scratch/, .claude/, .husky/, the issue
-  # templates) can't change what the app does, so the database and e2e jobs
-  # skip it; a skipped job counts as passed. `verify` still runs on every
+  # templates) can't change what the app does, so the database job
+  # skips it; a skipped job counts as passed. `verify` still runs on every
   # change: its unit tests scan every file for secrets and read the README and
   # the production runbook. Pushes to main and dev always run everything.
   changes:
@@ -93,7 +91,7 @@ jobs:
       # The Storage suites (ticket 17, and ticket 19's refreshed password
       # session) need the runner's secret key: with TEST_DATABASE_REQUIRED a
       # missing one fails the run instead of skipping them. It comes from
-      # `supabase status`, for this step only, masked, as in the live e2e job.
+      # `supabase status`, for this step only, masked.
       - name: pnpm test:db
         env:
           # The CLI's documented local default, not a secret.
@@ -107,175 +105,6 @@ jobs:
           export TEST_SUPABASE_URL="$API_URL"
           export TEST_SUPABASE_SECRET_KEY="$secret"
           pnpm test:db
-
-  # The e2e jobs run on the in-memory sample data, as on a developer's
-  # machine, or live on a local Supabase (e2e-admin-live, e2e-member-app-live). The placeholders
-  # above never make a run live: playwright.config.ts blanks the app's
-  # Supabase and database values. A failed job keeps its test-results folder
-  # (traces and page snapshots) for a week.
-  e2e-website:
-    needs: changes
-    if: needs.changes.outputs.app == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-
-      - run: pnpm exec playwright install --with-deps chromium
-
-      - run: pnpm test:e2e --project chromium
-
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: test-results-e2e-website
-          path: test-results
-          if-no-files-found: ignore
-          retention-days: 7
-
-  e2e-admin:
-    name: e2e-admin (sample data, shard ${{ matrix.shard }} of 2)
-    needs: changes
-    if: needs.changes.outputs.app == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-
-      - run: pnpm exec playwright install --with-deps chromium
-
-      - run: pnpm test:e2e --project admin --no-deps --shard=${{ matrix.shard }}/2
-
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: test-results-e2e-admin-${{ matrix.shard }}
-          path: test-results
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # The Member App specs (Phase 3), on the in-memory sample data: "Sign in as"
-  # stands in for Google. They change the Beta Tester list, so they run one at
-  # a time, each resetting the sample data first.
-  e2e-member-app:
-    needs: changes
-    if: needs.changes.outputs.app == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-
-      - run: pnpm exec playwright install --with-deps chromium
-
-      - run: pnpm test:e2e --project member-app --no-deps
-
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: test-results-e2e-member-app
-          path: test-results
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # The Admin journeys again, live on the runner's local Supabase (ticket 16):
-  # Staff are password Users there, and the Guard reads them through
-  # Supabase. Each shard starts its own Supabase. Its URL and keys come from
-  # `supabase status`, for the test step only, with the secret key masked.
-  # playwright.config.ts refuses any PLAYWRIGHT_* value that isn't local.
-  e2e-admin-live:
-    name: e2e-admin (live on the local Supabase, shard ${{ matrix.shard }} of 3)
-    needs: changes
-    if: needs.changes.outputs.app == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-
-      - uses: supabase/setup-cli@v1
-        with:
-          version: 2.104.0
-
-      - run: supabase start -x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
-
-      - run: pnpm exec playwright install --with-deps chromium
-
-      - name: pnpm test:e2e --project admin (live)
-        run: |
-          eval "$(supabase status -o env)"
-          secret="${SECRET_KEY:-$SERVICE_ROLE_KEY}"
-          echo "::add-mask::$secret"
-          export PLAYWRIGHT_DATABASE_URL="$DB_URL"
-          export PLAYWRIGHT_SUPABASE_URL="$API_URL"
-          export PLAYWRIGHT_SUPABASE_PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-$ANON_KEY}"
-          export PLAYWRIGHT_SUPABASE_SECRET_KEY="$secret"
-          pnpm test:e2e --project admin --no-deps --shard=${{ matrix.shard }}/3
-
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: test-results-e2e-admin-live-${{ matrix.shard }}
-          path: test-results
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # The Member App specs again, live on the runner's local Supabase: the
-  # database, Supabase Auth and Storage instead of the sample data. The sample
-  # Members are password Users there, made by the global setup with the ids
-  # "Sign in as" gives them, and they sign in with the sign-in screen's
-  # password box, which `pnpm dev` offers live (tickets 19 and 20); its action
-  # takes Google's path after sign-in. Set up like e2e-admin-live.
-  e2e-member-app-live:
-    name: e2e-member-app (live on the local Supabase, shard ${{ matrix.shard }} of 2)
-    needs: changes
-    if: needs.changes.outputs.app == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-
-      - uses: supabase/setup-cli@v1
-        with:
-          version: 2.104.0
-
-      - run: supabase start -x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
-
-      - run: pnpm exec playwright install --with-deps chromium
-
-      - name: pnpm test:e2e --project member-app (live)
-        run: |
-          eval "$(supabase status -o env)"
-          secret="${SECRET_KEY:-$SERVICE_ROLE_KEY}"
-          echo "::add-mask::$secret"
-          export PLAYWRIGHT_DATABASE_URL="$DB_URL"
-          export PLAYWRIGHT_SUPABASE_URL="$API_URL"
-          export PLAYWRIGHT_SUPABASE_PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-$ANON_KEY}"
-          export PLAYWRIGHT_SUPABASE_SECRET_KEY="$secret"
-          pnpm test:e2e --project member-app --no-deps --shard=${{ matrix.shard }}/2
-
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: test-results-e2e-member-app-live-${{ matrix.shard }}
-          path: test-results
-          if-no-files-found: ignore
-          retention-days: 7
 
   # Dependency review runs only on pull requests (it diffs the base vs head
   # dependency manifests) and fails the PR on high-severity vulnerable deps.

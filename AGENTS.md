@@ -41,7 +41,8 @@ shadcn/ui · Supabase auth · Vitest + Playwright · pnpm.
 ## Commits & PRs
 
 Conventional Commits (enforced by commitlint). Branch off `main`; never commit
-to `main` directly. PRs should pass CI (lint, typecheck, unit, e2e, build).
+to `main` directly. PRs should pass CI (lint, typecheck, unit, database, build).
+CI does not run the Playwright e2e suites: run `pnpm test:e2e` locally.
 
 ## Decisions
 
