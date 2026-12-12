@@ -103,6 +103,18 @@ const adminSuitesOnDatabase = testDatabaseUrl
     }
   : { include: [DATABASE_TESTS], env: { ...testDatabase, ...SAMPLE_MODE } };
 
+/**
+ * sharp's own fontconfig reads /etc/fonts/fonts.conf. A Mac has none, and then
+ * the page stamper's first text (src/services/page-images.sharp.ts) blocks the
+ * test process for many minutes while fontconfig looks for fonts. Where the
+ * machine has no fontconfig file, the tests load an empty one: the stamper
+ * names its font file outright, so it needs no other fonts. The test
+ * processes inherit this from here.
+ */
+if (!process.env.FONTCONFIG_FILE && !existsSync("/etc/fonts/fonts.conf")) {
+  process.env.FONTCONFIG_FILE = fileURLToPath(new URL("./test/fontconfig.conf", import.meta.url));
+}
+
 export default defineConfig({
   plugins: [react()],
   test: {

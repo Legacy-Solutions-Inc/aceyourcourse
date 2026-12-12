@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -216,7 +216,11 @@ describe("OrderDetail", () => {
       input: { reference: "AYC-10006", note: "Asked about Maya" },
       expected: { savedAt: MADE },
     });
-    expect(noteStatus()).toHaveTextContent("✓ NOTE SAVED · ONLY ADMINS SEE IT");
+    // The save settles after the click returns: on a busy machine the status
+    // can still read "SAVING…" for a moment, so wait for it.
+    await waitFor(() =>
+      expect(noteStatus()).toHaveTextContent("✓ NOTE SAVED · ONLY ADMINS SEE IT"),
+    );
   });
 
   it("sends the new stamp with the next save", async () => {
