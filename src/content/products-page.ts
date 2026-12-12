@@ -1,3 +1,4 @@
+import { countOf } from "@/lib/catalogue/figures";
 import type { StudyStyle } from "@/lib/catalogue/picker";
 import type { ProductSort } from "@/services/catalogue.types";
 
@@ -13,8 +14,7 @@ export const productsPageCopy = {
   metaDescription:
     "Every Ace Your Course board exam reviewer: formula flash cards, posters, notebooks and bundles made by board passers. Filter by exam, format and price, then buy from our official Shopee, Lazada or TikTok Shop stores.",
   hero: {
-    pill: (examCount: number) =>
-      `All reviewers · ${examCount} board exam${examCount === 1 ? "" : "s"}`,
+    pill: (examCount: number) => `All reviewers · ${countOf(examCount, "board exam")}`,
     heading: "Find the reviewer that fits how you study.",
     /** Followed by the Exam codes, as a list. */
     subLineLead: "Flash cards, posters, notebooks, and bundles for",

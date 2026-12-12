@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/accordion";
 import { MarketplaceLink } from "@/components/website/marketplace-link";
 import { faqPageCopy } from "@/content/faq-page";
+import { countOf, plural } from "@/lib/catalogue/figures";
 import { filterFaqs } from "@/lib/faq/faq-search";
 import { listNumber } from "@/lib/text";
 import { cn } from "@/lib/utils";
@@ -216,9 +217,7 @@ export function FaqExplorer({
                     <span className="flex-1">{group.title}</span>
                     <span className="font-mono text-xs font-medium text-ayc-slate">
                       {group.items.length}
-                      <span className="sr-only">
-                        {group.items.length === 1 ? " answer" : " answers"}
-                      </span>
+                      <span className="sr-only"> {plural(group.items.length, "answer")}</span>
                     </span>
                   </a>
                 </li>
@@ -247,9 +246,7 @@ export function FaqExplorer({
             role="status"
             className={cn(mono, "text-[13px] tracking-[0.04em]", !searching && "sr-only")}
           >
-            {searching
-              ? `${found} ${found === 1 ? "answer" : "answers"} for “${query.trim().toUpperCase()}”`
-              : null}
+            {searching ? `${countOf(found, "answer")} for “${query.trim().toUpperCase()}”` : null}
           </p>
 
           <Accordion

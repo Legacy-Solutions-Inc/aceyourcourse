@@ -499,7 +499,7 @@ export const members = pgTable("members", {
  * `member_exam_date` is null until the Member edits the date: until then the
  * Exam Date is read from the Exam's Official Exam Date, so a Staff change
  * moves everyone who never edited. Removing one only sets `removed_at`, so
- * adding it back restores its date (and, later, its progress). Deleting the
+ * adding it back restores its progress, and its date when no other is sent. Deleting the
  * Member or the Exam deletes the row.
  */
 export const memberTargetExams = pgTable(

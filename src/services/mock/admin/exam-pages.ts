@@ -42,7 +42,7 @@ import type { ContentCounts, Topic } from "@/services/content.types";
 import { getSampleStore, stampOf } from "@/services/mock/sample-store";
 
 import { shareImageAsSaved } from "./photos";
-import { deleteTopics } from "./topic-records";
+import { deleteTopics, itemCountsOfStore } from "./topic-records";
 import { writeCatalogue } from "./write";
 
 // The sample arm of the Admin seam's Exam pages area: each Exam page's
@@ -78,10 +78,10 @@ function draftPage(draft: CatalogueSeed, code: string): ExamPage {
   return made;
 }
 
-/** The Member App content the Topics that match hold, Hidden and Draft included. */
+/** The Member App content the Topics that match hold, Hidden and Draft included, empty decks and quizzes not. */
 function contentIn(matches: (topic: Topic) => boolean): ContentCounts {
   const { topics, decks, quizzes, reviewerPdfs } = getSampleStore();
-  return contentCountsOf({ topics, decks, quizzes, reviewerPdfs }, matches);
+  return contentCountsOf({ topics, decks, quizzes, reviewerPdfs }, itemCountsOfStore(), matches);
 }
 
 /** How many video Courses belong to the Exam, or use one of its Subjects (Phase 5), Hidden ones too. */

@@ -1,5 +1,11 @@
 import type { WebsiteSettings } from "@/services/catalogue.types";
 
+/**
+ * The localStorage key a dismissed announcement's id is kept under. The
+ * Privacy Policy names it (src/content/legal/privacy.ts).
+ */
+export const DISMISSED_ANNOUNCEMENT_KEY = "ayc.announcement.dismissed";
+
 export interface VisibleAnnouncement {
   /** The id a dismissal is remembered under. */
   id: string;

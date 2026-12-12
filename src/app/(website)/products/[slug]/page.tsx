@@ -21,7 +21,7 @@ import { config } from "@/config";
 import { websiteCopy } from "@/content/website";
 import { productFormatLabel } from "@/lib/catalogue/format";
 import { breadcrumbJsonLd, productJsonLd } from "@/lib/catalogue/json-ld";
-import { formatCount, formatRating } from "@/lib/catalogue/figures";
+import { countOf, formatCount, formatRating } from "@/lib/catalogue/figures";
 import { productOptionsNote, productPriceRange } from "@/lib/catalogue/price";
 import {
   productMadeFor,
@@ -184,7 +184,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
                     className="font-mono text-[13px] font-medium text-ayc-slate"
                   >
                     <RatingStar /> {formatRating(product.shopee.rating)} ·{" "}
-                    {formatCount(product.shopee.ratingCount)} ratings ·{" "}
+                    {countOf(product.shopee.ratingCount, "rating")} ·{" "}
                     {formatCount(product.shopee.unitsSold)} sold · {asOf}
                   </p>
                 ) : null}

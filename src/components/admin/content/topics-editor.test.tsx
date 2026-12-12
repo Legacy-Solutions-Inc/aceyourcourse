@@ -164,6 +164,10 @@ describe("TopicsEditor", () => {
 
     await user.click(screen.getByRole("button", { name: "Delete Surveying" }));
     const dialog = screen.getByRole("dialog", { name: "Delete “Surveying” from MSTC?" });
+    // An emptied quiz's old attempts go with the Topic, so the dialog says so.
+    expect(dialog).toHaveTextContent(
+      "It’s empty. If it once had a quiz, Members’ past attempts go with it. This can’t be undone.",
+    );
     await user.click(within(dialog).getByRole("button", { name: "Delete topic" }));
 
     expect(removeTopic).toHaveBeenCalledWith({ status: "idle" }, { input: { id: SURVEYING.id } });

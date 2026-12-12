@@ -22,3 +22,11 @@ export const CATALOGUE_TAGS = {
 } as const;
 
 export type CatalogueAreaTag = (typeof CATALOGUE_TAGS)[keyof typeof CATALOGUE_TAGS];
+
+/**
+ * Cleared by every Course save (Courses & videos, and a One-time purchase's
+ * price and On sale). No read is cached under it: clearing any tag makes the
+ * Server Action's answer carry the fresh page, so the screen updates from
+ * that answer alone, with no second request (UAT V-01, V-02).
+ */
+export const COURSES_TAG = "courses";

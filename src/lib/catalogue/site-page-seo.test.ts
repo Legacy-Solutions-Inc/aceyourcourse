@@ -17,6 +17,9 @@ import {
   sitePageSeo,
 } from "./site-page-seo";
 
+// The production site URL, set before the environment is read at import.
+vi.hoisted(() => vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://www.aceyourcourse.com"));
+
 // A read that fails, as an unreachable database's does.
 const reads = vi.hoisted(() => ({ failure: null as Error | null }));
 vi.mock("@/services/catalogue", async (importOriginal) => {
@@ -69,10 +72,12 @@ describe("SITE_PAGE_DEFAULTS", () => {
 
 describe("sitePageAddress", () => {
   it.each([
-    ["home", "aceyourcourse.ph/"],
-    ["about", "aceyourcourse.ph/about"],
-    ["faq", "aceyourcourse.ph/faq"],
-  ] as const)("shows %s as %s, the site root for Home", (page, address) => {
+    ["home", "www.aceyourcourse.com"],
+    ["about", "www.aceyourcourse.com/about"],
+    ["products", "www.aceyourcourse.com/products"],
+    ["reviews", "www.aceyourcourse.com/reviews"],
+    ["faq", "www.aceyourcourse.com/faq"],
+  ] as const)("shows %s as %s, the bare host for Home", (page, address) => {
     expect(sitePageAddress(page)).toBe(address);
   });
 });

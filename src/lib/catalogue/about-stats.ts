@@ -40,7 +40,7 @@ export function aboutStats({ productTotal, examCount, shopStats }: AboutStatsInp
       ? {
           id: "rating",
           value: formatRating(rating),
-          label: copy.ratings(ratingCount, formatCount(ratingCount)),
+          label: copy.ratings(ratingCount),
         }
       : null,
     // A figure as entered, like "3.7K"; blank or "0" means there's none.

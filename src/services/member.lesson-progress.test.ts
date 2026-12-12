@@ -345,6 +345,21 @@ describe.each(MEMBER_ARMS)("Member seam resume and progress ($name)", (arm) => {
     });
   });
 
+  it("keeps Lesson progress when a Target Exam is removed and added back", async () => {
+    await seam.addTargetExam(userOf("tester"), { examCode: "CE", examDate: "2027-04-18" });
+    await seam.addTargetExam(userOf("tester"), { examCode: "ME", examDate: "2027-02-08" });
+    await complete("tester", LEVELING);
+    await save("tester", TRAVERSE, 760);
+
+    await seam.removeTargetExam(userOf("tester"), "CE");
+    await seam.addTargetExam(userOf("tester"), { examCode: "CE", examDate: "2027-05-01" });
+
+    expect(await progress("tester")).toMatchObject({
+      lessons: { done: 1, total: 5 },
+      resume: { lesson: { lessonId: TRAVERSE, position: 760 } },
+    });
+  });
+
   it("keeps progress when the Access Pass ends, and shows it again on renewal", async () => {
     await complete("tester", LEVELING);
     await save("tester", TRAVERSE, 760);

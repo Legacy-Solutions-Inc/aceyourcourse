@@ -19,6 +19,11 @@ interface InstantSaveOptions<T> {
   refused: (error: AdminError) => string;
   /** What else a save does once it's saved, e.g. a toast saying what changed. */
   onSaved?: (value: T) => void;
+  /**
+   * The action revalidates, so its answer already carries the fresh page:
+   * no second read after it, which would keep `pending` on until it ended.
+   */
+  revalidates?: boolean;
 }
 
 /**
@@ -27,12 +32,13 @@ interface InstantSaveOptions<T> {
  * Home, or ▲▼ (spec, Phase 2 → Conflict check). `save` sends the input,
  * shows the "Couldn't save" toast (with Retry) when the save breaks down or
  * a toast saying why it was refused, and then reads the page again, so it
- * shows what the server now holds. `optimistic` runs first, inside the same
+ * shows what the server now holds (unless `revalidates`: then the action's
+ * answer already carried it). `optimistic` runs first, inside the same
  * transition, for a control that flips before the answer arrives.
  */
 export function useInstantSave<T>(
   action: AdminAction<T>,
-  { what, kept, refused, onSaved }: InstantSaveOptions<T>,
+  { what, kept, refused, onSaved, revalidates = false }: InstantSaveOptions<T>,
 ) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -48,7 +54,7 @@ export function useInstantSave<T>(
       } else if (state.status === "refused") {
         toast(refused(state.error));
       }
-      router.refresh();
+      if (!revalidates) router.refresh();
     });
   }
 

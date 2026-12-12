@@ -1,4 +1,5 @@
 import { websiteCopy } from "@/content/website";
+import { countOf } from "@/lib/catalogue/figures";
 import { paths } from "@/paths";
 import type { ProductFormat } from "@/services/catalogue.types";
 
@@ -201,7 +202,8 @@ export const homeCopy = {
     videoLabel: "Ace Your Course promo video",
     /** Read out in place of the five stars. */
     starsLabel: "5 stars",
-    ratings: (rating: string, ratingCount: string) => `${rating} from ${ratingCount} ratings`,
+    ratings: (rating: string, ratingCount: number) =>
+      `${rating} from ${countOf(ratingCount, "rating")}`,
     ipophil: "IPOPHIL registered",
   },
   tryCard: {
@@ -224,13 +226,13 @@ export const homeCopy = {
       examCodes,
     }: {
       rating: string;
-      ratingCount: string;
+      ratingCount: number;
       examCodes: string[];
     }) => [
       "Licensure exam reviewers",
       `★ ${rating} shop rating`,
       "Updated & high yield",
-      `${ratingCount} ratings`,
+      countOf(ratingCount, "rating"),
       "Trusted by students",
       "IPOPHIL registered",
       "Made by board passers",
@@ -252,8 +254,7 @@ export const homeCopy = {
     allReviewers: (examCode: string) => `All ${examCode} reviewers`,
     /** Shown only while the Member App switch is on. */
     reviewInApp: (examCode: string) => `Review ${examCode} in the app`,
-    formats: (count: number) =>
-      `Step 2 · Choose a format · ${count} reviewer${count === 1 ? "" : "s"}`,
+    formats: (count: number) => `Step 2 · Choose a format · ${countOf(count, "reviewer")}`,
     /** Shown only while the Member App switch is on. */
     alsoInApp: "Also in app",
   },
@@ -294,7 +295,7 @@ export const homeCopy = {
     intro: "Most are five stars. Not all of them, and we leave those up too.",
     /** The badge's stars, read out after the shop's rating: "4.8, out of 5 stars". */
     outOfFive: "out of 5 stars",
-    shopRatings: (count: string) => `${count} shop ratings`,
+    shopRatings: (count: number) => countOf(count, "shop rating"),
     row: (row: number, rows: number) => `Pinned reviews, row ${row} of ${rows}`,
     readAll: "Read every review on Shopee",
   },

@@ -2,7 +2,6 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { type FormEvent, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -88,14 +87,10 @@ function useTitleForm(
  * Staff Activity; this screen only shows what it answered.
  */
 export function CourseBuilder({ opened, actions }: CourseBuilderProps) {
-  const router = useRouter();
   const { course, modules } = opened;
   const adding = useTitleForm(
     (title) => callAdminAction(actions.addCourseModule, { input: { course: course.id, title } }),
-    (title) => {
-      toast(`✓ ADDED · ${title.toUpperCase()}`);
-      router.refresh();
-    },
+    (title) => toast(`✓ ADDED · ${title.toUpperCase()}`),
   );
 
   return (
@@ -178,7 +173,6 @@ function ModuleCard({
   modules: AdminCourseModule[];
   actions: CourseBuilderActions;
 }) {
-  const router = useRouter();
   const [renaming, setRenaming] = useState(false);
   const rename = useTitleForm(
     (title) =>
@@ -189,16 +183,12 @@ function ModuleCard({
     (title) => {
       setRenaming(false);
       toast(`✓ RENAMED · ${title.toUpperCase()}`);
-      router.refresh();
     },
     module.title,
   );
   const adding = useTitleForm(
     (title) => callAdminAction(actions.addLesson, { input: { module: module.id, title } }),
-    (title) => {
-      toast(`✓ ADDED · ${title.toUpperCase()}`);
-      router.refresh();
-    },
+    (title) => toast(`✓ ADDED · ${title.toUpperCase()}`),
   );
   const deleteBlocker = moduleDeleteRefusal(module.lessons.length);
   const count = module.lessons.length;
@@ -267,6 +257,7 @@ function ModuleCard({
           action={actions.moveCourseModuleInCourse}
           what="The Module order"
           gone="That Module is gone. Reload the page."
+          revalidates
         />
       </div>
       {rename.conflict ? <ConflictNotice {...rename.conflict} what="this Module’s title" /> : null}
@@ -319,10 +310,7 @@ function ModuleCard({
           description="It has no lessons, so nothing else goes with it. This can’t be undone."
           confirmLabel="Delete module"
           send={() => callAdminAction(actions.removeCourseModule, { input: { id: module.id } })}
-          onDeleted={() => {
-            toast(`✓ DELETED · ${module.title.toUpperCase()}`);
-            router.refresh();
-          }}
+          onDeleted={() => toast(`✓ DELETED · ${module.title.toUpperCase()}`)}
         />
       )}
     </li>
@@ -363,6 +351,7 @@ function LessonRow({
     kept: "The Lesson is where it was.",
     refused: moveRefusal,
     onSaved: () => toast(`✓ MOVED · ${lesson.title.toUpperCase()}`),
+    revalidates: true,
   });
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-ayc-ruled py-2 last:border-b-0">
@@ -376,6 +365,7 @@ function LessonRow({
         action={actions.moveLessonInModule}
         what={`The ${module.title} order`}
         gone="That Lesson is gone. Reload the page."
+        revalidates
       />
       <Link
         href={paths.admin.course(courseId, { lesson: lesson.id })}

@@ -9,6 +9,9 @@ import type { Faq } from "@/services/catalogue.types";
 
 import { EditFaq, type FaqEditorActions, NewFaq } from "./faq-editor";
 
+// The production site URL, set before the environment is read at import.
+vi.hoisted(() => vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://www.aceyourcourse.com"));
+
 // The FAQ editor and its quote picker, saving through stub Server Actions that
 // answer as adminAction would. The router is the framework boundary, so it's
 // replaced.
@@ -115,7 +118,9 @@ describe("EditFaq", () => {
     expect(answer()).toHaveValue("A3 size, printed big enough to read.");
     expect(answer()).toHaveAccessibleDescription("36 / 400 CHARACTERS");
     expect(screen.getByLabelText("GROUP")).toHaveValue("paper");
-    expect(screen.getByText("DEEP LINK · aceyourcourse.ph/faq#faq-posters")).toBeInTheDocument();
+    expect(
+      screen.getByText("DEEP LINK · www.aceyourcourse.com/faq#faq-posters"),
+    ).toBeInTheDocument();
     expect(screen.getByText(POSTERS_REVIEW.text)).toBeInTheDocument();
     expect(quote()).toHaveValue("Glossy type yung paper");
     expect(screen.getByText("★★★★★ · Ultimate CE Posters 2.0")).toBeInTheDocument();
@@ -386,7 +391,7 @@ describe("NewFaq", () => {
 
     await user.type(screen.getByLabelText("QUESTION"), "Can I pay by GCash?");
     expect(
-      screen.getByText("DEEP LINK · aceyourcourse.ph/faq#faq-can-i-pay-by-gcash-2"),
+      screen.getByText("DEEP LINK · www.aceyourcourse.com/faq#faq-can-i-pay-by-gcash-2"),
     ).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText("GROUP"), "shipping");

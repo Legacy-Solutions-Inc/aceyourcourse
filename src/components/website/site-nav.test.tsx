@@ -7,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // exactly as a deploy with a different setting would.
 vi.mock("next/navigation", () => ({ usePathname: () => "/products/ce-formula-flash-cards" }));
 
+// The gate before the announcement bar carries the request's CSP nonce.
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-nonce": "test-nonce" }) }));
+
 async function renderNav({ memberAppLive }: { memberAppLive?: "true" | "false" } = {}) {
   vi.stubEnv("MEMBER_APP_LIVE", memberAppLive);
   vi.resetModules();
@@ -29,6 +32,15 @@ describe("SiteNav", () => {
   it("links the logo to Home", async () => {
     await renderNav();
     expect(screen.getByRole("link", { name: "Ace Your Course" })).toHaveAttribute("href", "/");
+  });
+
+  it("runs the announcement gate, with the request's nonce, before the bar", async () => {
+    await renderNav();
+    const gate = screen.getByRole("banner").firstElementChild;
+    expect(gate?.tagName).toBe("SCRIPT");
+    expect(gate).toHaveAttribute("nonce", "test-nonce");
+    expect(gate?.textContent).toContain('"2026-10-launch"');
+    expect(gate?.nextElementSibling).toHaveAttribute("data-announcement-id", "2026-10-launch");
   });
 
   it("links Products, Reviews, About and FAQ, marking the current page", async () => {
@@ -101,6 +113,16 @@ describe("SiteNav", () => {
       "href",
       "/app",
     );
+  });
+
+  it("keeps every Member App link on one line", async () => {
+    await renderNav({ memberAppLive: "true" });
+    const links = [
+      ...screen.getAllByRole("link", { name: "Sign in" }),
+      screen.getByRole("link", { name: /start reviewing/i }),
+    ];
+    expect(links).toHaveLength(3);
+    for (const link of links) expect(link).toHaveClass("whitespace-nowrap");
   });
 
   describe("for a Visitor who dismissed the announcement before launch", () => {

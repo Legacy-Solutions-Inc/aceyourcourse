@@ -16,6 +16,9 @@ import { CATALOGUE_SEED } from "@/services/mock/catalogue";
 
 import { EditProduct, NewProduct, type ProductEditorActions } from "./product-editor";
 
+// The production site URL, set before the environment is read at import.
+vi.hoisted(() => vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://www.aceyourcourse.com"));
+
 // The Product editor, saving through stub Server Actions that answer as
 // adminAction would. The router is the framework boundary, so it's replaced.
 const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn() }));
@@ -101,7 +104,7 @@ describe("EditProduct", () => {
     expect(screen.getByRole("combobox", { name: "FORMAT" })).toHaveDisplayValue("Posters");
     expect(screen.getByRole("button", { name: "PSAD", pressed: true })).toBeInTheDocument();
     expect(
-      screen.getByText("PAGE ADDRESS · aceyourcourse.ph/products/ultimate-ce-posters-2-0"),
+      screen.getByText("PAGE ADDRESS · www.aceyourcourse.com/products/ultimate-ce-posters-2-0"),
     ).toBeInTheDocument();
     expect(screen.getByText("2 photos · drag to reorder")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /View page ↗/ })).toHaveAttribute(
@@ -276,6 +279,31 @@ describe("EditProduct", () => {
     expect(screen.queryByRole("textbox", { name: "UNITS SOLD" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "STORE LINKS" })).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "PRODUCT PAGE TEXT" })).toBeInTheDocument();
+  });
+
+  it("brings back the sale fields, marked, when Coming Soon is turned off after they were refused", async () => {
+    const save = answering<AdminProduct>({
+      status: "refused",
+      error: {
+        kind: "invalid",
+        fieldErrors: { priceFrom: ["ENTER A PRICE IN PESOS, LIKE 1,250"] },
+        formError: "TURN COMING SOON OFF TO FIX THE FIELDS IT HIDES",
+      },
+    });
+    const user = renderEdit("prd-005", { save });
+    await user.clear(field("PRICE FROM"));
+    await user.type(field("PRICE FROM"), "abc");
+    await user.click(screen.getByRole("switch", { name: "Coming Soon" }));
+    await user.click(screen.getByRole("button", { name: "Save product" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(
+      await screen.findByText(/TURN COMING SOON OFF TO FIX THE FIELDS IT HIDES/),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("switch", { name: "Coming Soon" }));
+
+    expect(field("PRICE FROM")).toHaveValue("abc");
+    expect(field("PRICE FROM")).toHaveAccessibleDescription("ENTER A PRICE IN PESOS, LIKE 1,250");
   });
 
   it("notes the Shopee figures' source and their “as of” date", () => {

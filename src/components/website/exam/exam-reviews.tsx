@@ -15,6 +15,8 @@ const tilt = (index: number) => TILTS[index % TILTS.length];
 
 interface ExamReviewsProps {
   examCode: string;
+  /** Whether any of the Exam's Live Products has star ratings. */
+  hasRatings: boolean;
   /** The Exam's Reviews in best-seller order, at most 7. */
   reviews: ReviewWithProduct[];
 }
@@ -24,7 +26,7 @@ interface ExamReviewsProps {
  * pauses on hover and stands still with reduced motion; one to three sit in a
  * grid; none shows the no-reviews message. Each Review links to its Product.
  */
-export function ExamReviews({ examCode, reviews }: ExamReviewsProps) {
+export function ExamReviews({ examCode, hasRatings, reviews }: ExamReviewsProps) {
   const headingId = useId();
   const mode = reviewDisplayMode(reviews.length);
 
@@ -86,7 +88,7 @@ export function ExamReviews({ examCode, reviews }: ExamReviewsProps) {
       {mode === "empty" ? (
         <div className={container}>
           <p className="max-w-140 border-[1.5px] border-dashed border-ayc-slate p-6 text-base leading-normal text-ayc-slate">
-            {copy.empty}
+            {hasRatings ? copy.empty : copy.noRatings}
           </p>
         </div>
       ) : null}

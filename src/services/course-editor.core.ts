@@ -70,12 +70,13 @@ import {
   staffInput,
   swapped,
 } from "@/services/content-editor.core";
+import { COURSES_TAG } from "@/services/catalogue.tags";
 import { visibilityAfterRemoval } from "@/services/content.rules";
 import type { ContentVisibility } from "@/services/content.types";
 import type { Course, CourseModule, Lesson } from "@/services/courses.types";
 import { nextStamp } from "@/services/mock/sample-store";
 import type { UploadLookup } from "@/services/uploads.types";
-import type { VideoService } from "@/services/video.types";
+import type { UploadRefusalReason, VideoService } from "@/services/video.types";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The Admin seam's Course builder (Phase 5, ticket 01; spec, Phase 5 planning
@@ -237,6 +238,12 @@ const ALREADY_FIRST_LESSON = "IT’S ALREADY THE FIRST LESSON IN ITS MODULE";
 const ALREADY_LAST_LESSON = "IT’S ALREADY THE LAST LESSON IN ITS MODULE";
 const UPLOAD_COVER_AGAIN = "UPLOAD THE COVER AGAIN";
 const VIDEO_SERVICE_DIDNT_ANSWER = "THE VIDEO SERVICE DIDN’T ANSWER · TRY AGAIN";
+const VIDEO_UPLOAD_REFUSED: Record<UploadRefusalReason, string> = {
+  quota:
+    "The video service refused the upload: its storage or quota is full. Check the VdoCipher account.",
+  unauthorised:
+    "The video service refused the upload: it didn’t accept the API key. Check the VdoCipher account.",
+};
 const VIDEO_NOT_READY = "THE VIDEO ISN’T READY YET";
 const WAIT_FOR_COVER = "WAIT FOR THE COVER TO FINISH UPLOADING";
 
@@ -426,7 +433,10 @@ export function courseEditorCalls(store: CourseEditorStore) {
     return { ok: true, src: found.publicUrl };
   }
 
-  /** Steps 4 and 5: saves under the lock, then deletes the covers nothing uses. */
+  /**
+   * Steps 4 and 5: saves under the lock, then deletes the covers nothing
+   * uses. It clears COURSES_TAG, so the action's answer carries the fresh page.
+   */
   async function saveThen<T>(
     key: CourseKey | null,
     plan: (current: CourseState | null, exams: CourseExamChoice[]) => CoursePlan<T>,
@@ -436,7 +446,7 @@ export function courseEditorCalls(store: CourseEditorStore) {
     if (!saved.ok) return saved;
     const unused = unusedCovers(saved.value).filter((src): src is string => src !== null);
     if (unused.length > 0) await store.removeCovers(unused);
-    return { ok: true, value: saved.value, tags: [] };
+    return { ok: true, value: saved.value, tags: [COURSES_TAG] };
   }
 
   /**
@@ -1252,6 +1262,8 @@ export function courseEditorCalls(store: CourseEditorStore) {
     if (!before) return NOT_FOUND;
     const permission = await video.uploadPermission(before.lesson.title);
     if (!permission) return refused(formError(VIDEO_SERVICE_DIDNT_ANSWER));
+    if ("refused" in permission)
+      return refused(formError(VIDEO_UPLOAD_REFUSED[permission.refused]));
     const { videoId, target } = permission;
     const now = new Date();
     const saved = await store.save(

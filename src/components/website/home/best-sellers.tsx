@@ -6,7 +6,7 @@ import { ProductImage } from "@/components/website/product-image";
 import { RatingStar } from "@/components/website/rating-star";
 import { homeCopy } from "@/content/home";
 import { figuresAsOf, soldBarPercent } from "@/lib/catalogue/best-sellers";
-import { formatCount, formatRating } from "@/lib/catalogue/figures";
+import { formatCount, formatRating, plural } from "@/lib/catalogue/figures";
 import { productFormatLabel } from "@/lib/catalogue/format";
 import { productPriceLabel } from "@/lib/catalogue/price";
 import { formatAsOf } from "@/lib/manila-time";
@@ -101,7 +101,7 @@ function BestSellerCard({ product, rank, soldPercent }: BestSellerCardProps) {
             {figures ? (
               <p className="font-mono text-xs text-ayc-slate">
                 <RatingStar /> {formatRating(figures.rating)} · {formatCount(figures.ratingCount)}
-                <span className="sr-only"> ratings</span>
+                <span className="sr-only"> {plural(figures.ratingCount, "rating")}</span>
               </p>
             ) : null}
             <p className="text-base font-extrabold">{productPriceLabel(product)}</p>

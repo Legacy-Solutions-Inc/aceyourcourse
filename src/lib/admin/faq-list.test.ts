@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Faq } from "@/services/catalogue.types";
 
 import { faqAddress, faqListHref, faqListLabel, faqMeta, parseFaqListParams } from "./faq-list";
+
+// The production site URL, set before the environment is read at import.
+vi.hoisted(() => vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://www.aceyourcourse.com"));
 
 const FAQ: Faq = {
   id: "faq-005",
@@ -90,6 +93,6 @@ describe("faqMeta", () => {
 
 describe("faqAddress", () => {
   it("is the FAQ's deep link on the site", () => {
-    expect(faqAddress("posters")).toBe("aceyourcourse.ph/faq#faq-posters");
+    expect(faqAddress("posters")).toBe("www.aceyourcourse.com/faq#faq-posters");
   });
 });

@@ -4,16 +4,17 @@ import Link from "next/link";
 import { Sparkle, X } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
+import { DISMISSED_ANNOUNCEMENT_KEY } from "@/lib/announcement";
+
 // The dismissed announcement's id is remembered in the browser, so the bar
 // stays hidden on later visits until the announcement (its id) changes. Every
 // storage access is guarded: with storage blocked, dismissing still hides the
 // bar for the rest of the visit.
-const DISMISSED_KEY = "ayc.announcement.dismissed";
 const ROTATE_MS = 4500;
 
 function readDismissedId(): string | null {
   try {
-    return window.localStorage.getItem(DISMISSED_KEY);
+    return window.localStorage.getItem(DISMISSED_ANNOUNCEMENT_KEY);
   } catch {
     return null;
   }
@@ -21,7 +22,7 @@ function readDismissedId(): string | null {
 
 function rememberDismissed(id: string): void {
   try {
-    window.localStorage.setItem(DISMISSED_KEY, id);
+    window.localStorage.setItem(DISMISSED_ANNOUNCEMENT_KEY, id);
   } catch {
     // Storage blocked: the dismissal lasts for this visit only.
   }
@@ -33,7 +34,8 @@ function subscribeToStorage(onChange: () => void): () => void {
 }
 
 // The server can't see storage, so it always renders the bar. The client then
-// reads the stored id and hides the bar if it was dismissed.
+// reads the stored id and hides the bar if it was dismissed. Until then the
+// AnnouncementGate before it hides a dismissed one.
 const readDismissedIdOnServer = () => null;
 
 function prefersReducedMotion(): boolean {
@@ -81,6 +83,7 @@ export function AnnouncementBar({ id, messages }: AnnouncementBarProps) {
 
   return (
     <div
+      data-announcement-id={id}
       className="relative flex min-h-8.5 items-center justify-center gap-3 bg-ayc-blue px-11 text-center font-mono text-[11px] leading-[1.3] font-medium tracking-[0.06em] text-ayc-cream uppercase"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}

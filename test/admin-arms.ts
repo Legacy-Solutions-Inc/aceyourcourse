@@ -27,7 +27,7 @@ import type { UploadRequest } from "@/services/uploads.types";
 import { DATABASE_ARM } from "./admin-database";
 import { type CardImageUpload, uploadSampleCardImage } from "./card-images";
 import { type ImportFiles, type ImportPaths, uploadSampleImport } from "./import-files";
-import { newContent } from "./content-inputs";
+import { newCard, newContent, newQuestion } from "./content-inputs";
 import { editSampleCatalogue } from "./catalogue-seed";
 import {
   type ReviewerPdfUploadOptions,
@@ -88,8 +88,8 @@ export interface AdminArm {
   putStaffActivity(records: readonly StaffActivity[]): Promise<void>;
   deniedSignIns(): Promise<DeniedSignIn[]>;
   /**
-   * Gives a Topic a Hidden deck or quiz, or a Draft Reviewer PDF, behind the
-   * seam's back, as a later ticket's import or upload will. Gives its id.
+   * Gives a Topic a Hidden deck of 1 card, a Hidden quiz of 1 question, or a
+   * Draft Reviewer PDF, behind the seam's back. Gives its id.
    */
   putContent(kind: ContentKind, topicId: string): Promise<string>;
   /**
@@ -248,12 +248,16 @@ export const SAMPLE_ARM: AdminArm = {
   putContent: async (kind, topicId) => {
     const store = getSampleStore();
     const { id, visibility, status, freePreview } = newContent(topicId);
-    if (kind === "deck") store.decks = [...store.decks, { id, topicId, visibility, freePreview }];
+    if (kind === "deck") {
+      store.decks = [...store.decks, { id, topicId, visibility, freePreview }];
+      store.cards = [...store.cards, newCard(id)];
+    }
     if (kind === "quiz") {
       store.quizzes = [
         ...store.quizzes,
         { id, topicId, visibility, freePreview, ...DEFAULT_QUIZ_SETTINGS },
       ];
+      store.questions = [...store.questions, newQuestion(id)];
     }
     if (kind === "reviewer-pdf") {
       store.reviewerPdfs = [...store.reviewerPdfs, { id, topicId, status, freePreview }];

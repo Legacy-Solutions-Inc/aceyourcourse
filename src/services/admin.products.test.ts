@@ -138,6 +138,22 @@ describe.each(ADMIN_ARMS)("Admin seam: Products ($name)", (arm) => {
       });
     });
 
+    it("gives a Coming Soon Product that keeps a price and figures no price or units sold either", async () => {
+      await arm.reset((seed) => {
+        const bundle = seed.products.find((p) => p.id === "prd-008");
+        if (!bundle) throw new Error("The seed has prd-008");
+        bundle.state = "coming-soon";
+      });
+
+      expect(await rowOf("prd-008")).toMatchObject({
+        state: "coming-soon",
+        priceFrom: null,
+        priceTo: null,
+        unitsSold: null,
+        storeLinks: { shopee: "none", lazada: "none", tiktok: "none" },
+      });
+    });
+
     it("shows a Marketplace whose shop link is cleared in Settings as none", async () => {
       await arm.reset((seed) => {
         seed.settings.shopLinks.lazada = null;
@@ -864,10 +880,47 @@ describe.each(ADMIN_ARMS)("Admin seam: the Product editor ($name)", (arm) => {
   });
 
   describe("updateProduct: Coming Soon", () => {
-    it("saves a Product with no Reviews as Coming Soon without its price, variations, Listings or figures", async () => {
+    // The CE Review Bundle 3-in-1's sale fields, as the seed has them.
+    const BUNDLE_SALE = {
+      priceFrom: 120000,
+      priceTo: 349900,
+      variations: [
+        { name: "REVIEW BUNDLE: CE FLASH CARDS 2.0", price: 120000 },
+        { name: "REVIEW BUNDLE: CE NOTEBOOK 2.0", price: 124900 },
+        { name: "REVIEW BUNDLE: CE POSTERS 2.0", price: 125000 },
+        { name: "REVIEW BUNDLE: 3-IN-1 FC|NB|POS 2.0", price: 349900 },
+      ],
+      listings: {
+        shopee:
+          "https://shopee.ph/Civil-Engineering-Review-Bundle-3-in-1-CE-Flash-Cards-Posters-Notebook-MSTC-HPGE-PSAD-CELE-i.1276620555.55314794259",
+      },
+      shopee: { rating: 4.5, ratingCount: 6, unitsSold: 16, asOf: "2026-10-29" },
+    };
+
+    it("saves a Product with no Reviews as Coming Soon, keeping its price, variations, Listings and figures (UAT A-19)", async () => {
       const result = await save("prd-008", { comingSoon: true });
 
       expect(result.ok && result.value.product).toMatchObject({
+        state: "coming-soon",
+        ...BUNDLE_SALE,
+      });
+      const comingSoon = await listProducts({ state: "coming-soon" });
+      expect(comingSoon.items.map((p) => p.id)).toContain("prd-008");
+    });
+
+    it("keeps them through Coming Soon on, then off: back on sale exactly as before", async () => {
+      expect((await saveFresh("prd-008", { comingSoon: true })).ok).toBe(true);
+      const result = await saveFresh("prd-008", { comingSoon: false });
+
+      expect(result.ok && result.value.product).toMatchObject({ state: "live", ...BUNDLE_SALE });
+      const page = await getProductBySlug("ce-review-bundle-3-in-1");
+      expect(page).toMatchObject({ state: "live", ...BUNDLE_SALE });
+    });
+
+    it("shows none of them on the Website while Coming Soon, and leaves it out of best sellers", async () => {
+      expect((await save("prd-008", { comingSoon: true })).ok).toBe(true);
+
+      expect(await getProductBySlug("ce-review-bundle-3-in-1")).toMatchObject({
         state: "coming-soon",
         priceFrom: null,
         priceTo: null,
@@ -875,18 +928,45 @@ describe.each(ADMIN_ARMS)("Admin seam: the Product editor ($name)", (arm) => {
         listings: {},
         shopee: null,
       });
-      const comingSoon = await listProducts({ state: "coming-soon" });
-      expect(comingSoon.items.map((p) => p.id)).toContain("prd-008");
+      expect((await listBestSellers(50)).map((p) => p.id)).not.toContain("prd-008");
+      expect((await listProducts({ maxPrice: 10_000 })).items.map((p) => p.id)).not.toContain(
+        "prd-008",
+      );
     });
 
-    it("doesn't check the sale fields of a Coming Soon Product, which it doesn't save", async () => {
+    it("refuses switching Coming Soon off on a Product with no price: ADD A PRICE, nothing saved", async () => {
+      const before = await seam.getProductForAdmin(EDITOR, "prd-009");
+
+      const result = await save("prd-009", { comingSoon: false });
+
+      expect(fieldErrorsOf(result)).toMatchObject({
+        kind: "invalid",
+        fieldErrors: { priceFrom: ["ADD A PRICE"] },
+        formError: "ADD A NAME AND PRICE TO SAVE",
+      });
+      expect(await seam.getProductForAdmin(EDITOR, "prd-009")).toEqual(before);
+      expect(await arm.staffActivity()).toEqual([]);
+    });
+
+    it("checks the sale fields a Coming Soon Product keeps, though its price stays optional", async () => {
       const result = await save("prd-009", {
         priceFrom: "abc",
-        shopee: { rating: "9", ratingCount: "", unitsSold: "" },
+        shopee: { rating: "4.5", ratingCount: "", unitsSold: "" },
         listings: { shopee: "", lazada: "https://shopee.ph/x", tiktok: "" },
       });
 
-      expect(result.ok && result.value.product).toMatchObject({ priceFrom: null, listings: {} });
+      const error = fieldErrorsOf(result);
+      expect(Object.keys(error?.fieldErrors ?? {}).sort()).toEqual([
+        "listings.lazada",
+        "priceFrom",
+        "shopee.ratingCount",
+        "shopee.unitsSold",
+      ]);
+      expect(error?.fieldErrors["shopee.unitsSold"]).toEqual([
+        "Fill in all three Shopee figures, or none.",
+      ]);
+      // The editor hides these fields while Coming Soon is on, so it says how to reach them.
+      expect(error?.formError).toBe("TURN COMING SOON OFF TO FIX THE FIELDS IT HIDES");
     });
 
     it("needs a name: ADD A NAME TO SAVE", async () => {

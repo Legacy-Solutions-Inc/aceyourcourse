@@ -160,3 +160,18 @@ describe("the documented environment", () => {
     expect(appVariables.filter((name) => !step.includes(`| \`${name}\``))).toEqual([]);
   });
 });
+
+// UAT ticket 09: the Admin once showed a domain the site isn't on. Addresses
+// come from getSiteURL; only tests and the sample identities still name it.
+describe("the site's domain", () => {
+  it("is never hard-coded as the old one outside tests and sample data", () => {
+    expect(
+      filesContaining(["aceyourcourse", "ph"].join(".")).filter(
+        (file) =>
+          file.startsWith("src/") &&
+          !file.startsWith("src/services/mock/") &&
+          !/\.test\.tsx?$/.test(file),
+      ),
+    ).toEqual([]);
+  });
+});

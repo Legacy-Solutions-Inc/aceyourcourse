@@ -53,7 +53,7 @@ describe.each(ADMIN_ARMS)("Admin seam: quiz import ($name)", (arm) => {
     vi.restoreAllMocks();
   });
 
-  /** MSTC's Topics, in order: each one's name and what its quiz is. */
+  /** MSTC's Topics, in order: each one’s name and what its quiz is, null for one with no questions. */
   async function mstcTopics() {
     const list = await seam.listTopicsForAdmin(EDITOR, "CE", "MSTC");
     return list?.topics.map((topic) => [topic.name, topic.content.quiz]);
@@ -246,7 +246,7 @@ describe.each(ADMIN_ARMS)("Admin seam: quiz import ($name)", (arm) => {
       expect(await mstcTopics()).toEqual([
         // Its quiz was already Visible, and stays so.
         ["Simple Curves", "visible"],
-        ["Spiral Curves", "hidden"],
+        ["Spiral Curves", null],
         ["Surveying", null],
         ["Algebra", null],
         ["Highways", "hidden"],

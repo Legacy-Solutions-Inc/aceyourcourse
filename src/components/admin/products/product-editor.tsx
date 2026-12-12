@@ -24,6 +24,7 @@ import { formatAsOfDate } from "@/lib/admin/time";
 import { photoUploadBlocker } from "@/lib/admin/photo-rules";
 import { productFormatLabel } from "@/lib/catalogue/format";
 import { variationLabel } from "@/lib/catalogue/price";
+import { siteAddress } from "@/lib/get-site-url";
 import { cn } from "@/lib/utils";
 import { paths } from "@/paths";
 import {
@@ -52,7 +53,8 @@ import { ChipsField, PanelSection, SelectField, TextField, ToggleRow } from "./p
 // field is saved together with the conflict check, except "Show on website"
 // and "Available in app" on an existing Product: those are single toggles,
 // which save at once (spec, Phase 2 → Conflict check). Coming Soon hides the
-// sale fields, which a Coming Soon Product doesn't have. Blank text fields
+// sale fields, which the Product keeps for when it goes Live (UAT A-19) and the
+// Website doesn't show while it's Coming Soon. Blank text fields
 // show the text the Website generates in their place. The photos save with
 // the rest, once their uploads have finished.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -436,7 +438,7 @@ function ProductFields({
         />
         {slug ? (
           <p className="font-mono text-[11px] text-muted-foreground">
-            PAGE ADDRESS · aceyourcourse.ph{paths.products.details(slug)}
+            PAGE ADDRESS · {siteAddress(paths.products.details(slug))}
           </p>
         ) : (
           <p className="font-mono text-[11px] text-muted-foreground">

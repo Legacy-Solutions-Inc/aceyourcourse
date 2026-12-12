@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getSampleStore, resetSampleStore } from "@/services/mock/sample-store";
 
-import { cachedTags, clearFakeCache, fakeNextCache } from "../../test/fake-next-cache";
+import {
+  cachedTags,
+  cachedValues,
+  clearFakeCache,
+  fakeNextCache,
+} from "../../test/fake-next-cache";
 import * as seam from "./catalogue";
 
 // The Catalogue seam's reads are cached with tags (CONVENTIONS §3), so the
@@ -90,5 +95,83 @@ describe("catalogue seam: cached reads", () => {
     // A new generation of the sample data, with nothing cleared from the cache.
     resetSampleStore();
     expect((await seam.getWebsiteSettings()).contactEmail).toBe(SEED_EMAIL);
+  });
+});
+
+describe("catalogue seam: the Member App switch is never cached", () => {
+  const SEED_EMAIL = "aceyourcourseinc@gmail.com";
+  const NEW_EMAIL = "hello@aceyourcourse.ph";
+
+  /**
+   * The seam as a new deployment loads it: MEMBER_APP_LIVE read afresh, while
+   * Next's data cache and the sample data carry over, with no Settings save.
+   */
+  async function redeployWith(memberAppLive: "true" | "false") {
+    vi.stubEnv("MEMBER_APP_LIVE", memberAppLive);
+    vi.resetModules();
+    return import("./catalogue");
+  }
+
+  type Seam = Awaited<ReturnType<typeof redeployWith>>;
+  const buying = async (seam: Seam) =>
+    (await seam.listFaqs()).find((group) => group.group === "buying");
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("reports the switch on once it's turned on, with the settings still cached", async () => {
+    const off = await redeployWith("false");
+    expect((await off.getWebsiteSettings()).memberAppLive).toBe(false);
+    getSampleStore().catalogue.settings.contactEmail = NEW_EMAIL;
+
+    const settings = await (await redeployWith("true")).getWebsiteSettings();
+    expect(settings.contactEmail).toBe(SEED_EMAIL);
+    expect(settings.memberAppLive).toBe(true);
+  });
+
+  it("reports the switch off once it's turned off, with the settings still cached", async () => {
+    const on = await redeployWith("true");
+    expect((await on.getWebsiteSettings()).memberAppLive).toBe(true);
+    getSampleStore().catalogue.settings.contactEmail = NEW_EMAIL;
+
+    const settings = await (await redeployWith("false")).getWebsiteSettings();
+    expect(settings.contactEmail).toBe(SEED_EMAIL);
+    expect(settings.memberAppLive).toBe(false);
+  });
+
+  it("lists the Member App FAQs once the switch is on, and hides them once it's off", async () => {
+    expect(await buying(await redeployWith("false"))).toMatchObject({ title: "Buying" });
+    // Were the FAQs read afresh, every group would be gone.
+    getSampleStore().catalogue.faqs = [];
+
+    const on = await buying(await redeployWith("true"));
+    expect(on?.title).toBe("Buying and the app");
+    expect(on?.items.map((faq) => faq.slug)).toEqual([
+      "where-to-buy",
+      "digital",
+      "auto-renew",
+      "two-devices",
+      "discounts",
+      "installments",
+    ]);
+
+    const off = await buying(await redeployWith("false"));
+    expect(off?.title).toBe("Buying");
+    expect(off?.items.map((faq) => faq.slug)).toEqual([
+      "where-to-buy",
+      "discounts",
+      "installments",
+    ]);
+  });
+
+  it("keeps the switch out of what it caches", async () => {
+    const seam = await redeployWith("true");
+    await seam.getWebsiteSettings();
+    await seam.listFaqs();
+    const values = cachedValues();
+    expect(values).toHaveLength(2);
+    for (const value of values) expect(JSON.stringify(value)).not.toContain("memberAppLive");
   });
 });

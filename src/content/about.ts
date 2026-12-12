@@ -1,4 +1,5 @@
 import { websiteCopy } from "@/content/website";
+import { countOf, plural } from "@/lib/catalogue/figures";
 import { formatList } from "@/lib/text";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -67,8 +68,6 @@ export const missionTabs: ReadonlyArray<MissionTab> = [
   },
 ];
 
-const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
-
 /** The timeline's Now line before the catalogue's Exams. */
 const NOW_LEAD = "Then came updated editions and reviewers for more courses.";
 
@@ -91,10 +90,9 @@ export const aboutCopy = {
   },
   /** The stat tiles' labels, under their figures. */
   stats: {
-    reviewers: (count: number) => plural(count, "reviewer", "reviewers"),
-    exams: (count: number) => plural(count, "board exam", "board exams"),
-    ratings: (count: number, figure: string) =>
-      `${figure} shop ${plural(count, "rating", "ratings")}`,
+    reviewers: (count: number) => plural(count, "reviewer"),
+    exams: (count: number) => plural(count, "board exam"),
+    ratings: (count: number) => countOf(count, "shop rating"),
     followers: "Shopee followers",
   },
   story: {

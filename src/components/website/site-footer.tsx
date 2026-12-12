@@ -4,7 +4,7 @@ import { ExternalLink } from "@/components/website/external-link";
 import { HOME_SECTION_IDS } from "@/components/website/home/section-ids";
 import { MarketplaceLink } from "@/components/website/marketplace-link";
 import { marketplaceShops, websiteCopy } from "@/content/website";
-import { formatCount, formatRating } from "@/lib/catalogue/figures";
+import { countOf, formatRating } from "@/lib/catalogue/figures";
 import { manilaYear, formatAsOf } from "@/lib/manila-time";
 import { socialHandle } from "@/lib/social-handle";
 import { cn } from "@/lib/utils";
@@ -191,7 +191,7 @@ export async function SiteFooter() {
           </p>
           <p>
             <span aria-hidden="true">★</span> {formatRating(shopStats.rating)} ·{" "}
-            {formatCount(shopStats.ratingCount)} ratings · {formatAsOf(shopStats.asOf)} ·{" "}
+            {countOf(shopStats.ratingCount, "rating")} · {formatAsOf(shopStats.asOf)} ·{" "}
             {copy.shipping}
           </p>
         </div>

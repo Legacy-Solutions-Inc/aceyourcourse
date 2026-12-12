@@ -49,6 +49,9 @@ const flagsRecordOf = (id: string) => `product:${id}:flags`;
 type ShopLinks = CatalogueSeed["settings"]["shopLinks"];
 
 function rowOf(product: Product, shopLinks: ShopLinks, stamp: RecordStamp): AdminProductRow {
+  // A Coming Soon Product keeps its price and figures for when it goes Live,
+  // but isn't on sale, so its row shows neither (UAT A-19).
+  const live = product.state === "live";
   return structuredClone({
     id: product.id,
     slug: product.slug,
@@ -57,9 +60,9 @@ function rowOf(product: Product, shopLinks: ShopLinks, stamp: RecordStamp): Admi
     examCode: product.examCode,
     format: product.format,
     state: product.state,
-    priceFrom: product.priceFrom,
-    priceTo: product.priceTo,
-    unitsSold: product.shopee?.unitsSold ?? null,
+    priceFrom: live ? product.priceFrom : null,
+    priceTo: live ? product.priceTo : null,
+    unitsSold: live ? (product.shopee?.unitsSold ?? null) : null,
     cover: product.photos[0] ?? null,
     storeLinks: storeLinkStatuses(product, shopLinks),
     showOnWebsite: product.showOnWebsite,

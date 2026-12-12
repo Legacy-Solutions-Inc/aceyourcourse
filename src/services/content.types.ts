@@ -258,14 +258,26 @@ export interface ContentRecords {
   reviewerPdfs: ReviewerPdf[];
 }
 
-/** What a Topic holds: each kind's visibility or status, or null when it has none. */
+/**
+ * How many items each deck and quiz has, by its id: a deck's cards, and the
+ * questions still in a quiz. One that isn't here has none.
+ */
+export interface ContentItemCounts {
+  cards: Readonly<Record<string, number>>;
+  questions: Readonly<Record<string, number>>;
+}
+
+/**
+ * What a Topic holds: each kind's visibility or status, or null when it has
+ * none. A deck with no cards, or a quiz with no questions left in it, is none.
+ */
 export interface TopicContent {
   deck: ContentVisibility | null;
   quiz: ContentVisibility | null;
   reviewerPdf: ReviewerPdfStatus | null;
 }
 
-/** How much of each kind of content something holds, for the delete rules. */
+/** How much of each kind of content something holds, for the delete rules: empty decks and quizzes aren't counted. */
 export interface ContentCounts {
   decks: number;
   quizzes: number;

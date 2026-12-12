@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useId, useState } from "react";
+import { type FormEvent, startTransition, useActionState, useId, useState } from "react";
 
 import type { ExamFormState } from "@/app/app/(shell)/actions";
 import { formatDate } from "@/lib/manila-time";
@@ -37,13 +37,22 @@ export function ExamForm({ exams, today, submitLabel, action }: ExamFormProps) {
   const picked = exams.find((exam) => exam.code === code);
   const official = picked?.officialExamDate ?? null;
 
+  // Sent from onSubmit, not the form's action: React resets a form after its
+  // action, which would drop the Exam and date picked when the send is refused.
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const data = new FormData(event.currentTarget);
+    startTransition(() => formAction(data));
+  }
+
   function pick(exam: PickableExam) {
     setCode(exam.code);
     if (!ownDate) setDate(exam.officialExamDate ?? "");
   }
 
   return (
-    <form action={formAction} className="flex flex-col gap-3.5">
+    <form onSubmit={submit} className="flex flex-col gap-3.5">
       <fieldset>
         <legend className="sr-only">Your exam</legend>
         <div className="flex flex-wrap gap-1.5">

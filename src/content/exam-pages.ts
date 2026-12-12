@@ -1,3 +1,5 @@
+import { websiteCopy } from "@/content/website";
+import { countOf, plural } from "@/lib/catalogue/figures";
 import type { ProductFormat } from "@/services/catalogue.types";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -129,13 +131,11 @@ export const sampleCards: Partial<Record<string, SampleCard[]>> = {
   ],
 };
 
-const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
-
 export const examPageCopy = {
   breadcrumbExams: "Exams",
   switcherLabel: "Switch exam",
   hero: {
-    seeProducts: (count: number) => `See ${count} ${plural(count, "reviewer", "reviewers")}`,
+    seeProducts: (count: number) => `See ${countOf(count, "reviewer")}`,
     stats: {
       productCount: "Reviewers",
       unitsSold: "Units sold",
@@ -152,8 +152,7 @@ export const examPageCopy = {
     reviewInApp: (code: string) => `Review ${code} in the app`,
   },
   subjects: {
-    eyebrow: (count: number, board: string) =>
-      `${count} ${plural(count, "subject", "subjects")} on the ${board}`,
+    eyebrow: (count: number, board: string) => `${countOf(count, "subject")} on the ${board}`,
     heading: "What’s covered",
     intro: (code: string) =>
       `Every ${code} reviewer follows the board’s own subject list, so you study what actually shows up.`,
@@ -165,7 +164,7 @@ export const examPageCopy = {
     filterLabel: "Filter by format",
     all: "All",
     /** After a chip's count, for screen readers: "Posters 1 reviewer". */
-    chipCount: (count: number) => ` ${plural(count, "reviewer", "reviewers")}`,
+    chipCount: (count: number) => ` ${plural(count, "reviewer")}`,
   },
   compare: {
     eyebrow: "Side by side",
@@ -204,6 +203,9 @@ export const examPageCopy = {
     eyebrow: "Copied word for word from Shopee",
     heading: (code: string) => `From ${code} reviewees`,
     marqueeLabel: (code: string) => `Reviews from ${code} reviewees`,
+    /** No star ratings either. */
+    noRatings: websiteCopy.product.noRatings,
+    /** Star ratings but no written Reviews. */
     empty:
       "No written reviews yet. Buyers have left star ratings on Shopee but no comments so far.",
   },

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, getTableColumns, inArray, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, inArray, isNull, type SQL } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 
 import { type AdminPart, adminWriteLock } from "@/lib/db/admin-locks";
@@ -66,7 +66,7 @@ import * as sampleArm from "@/services/admin.mock";
 import { type CatalogueRows, catalogueFromRows, catalogueToRows } from "@/services/catalogue.rows";
 import type { CatalogueSeed } from "@/services/catalogue.schema";
 import { type ContentRows, contentFromRows, contentToRows } from "@/services/content.rows";
-import type { ContentRecords } from "@/services/content.types";
+import type { ContentItemCounts, ContentRecords } from "@/services/content.types";
 import { ALREADY_A_BETA_TESTER } from "@/services/mock/admin/beta-testers";
 import { ALREADY_ON_LIST } from "@/services/mock/admin/staff";
 import { getSampleStore, type SampleStore, withStandInStore } from "@/services/mock/sample-store";
@@ -153,11 +153,33 @@ async function readContentRows(tx: Transaction): Promise<ContentRows> {
   };
 }
 
+/**
+ * How many cards each deck has, and how many questions are still in each
+ * quiz: whether each is real content, without loading the items.
+ */
+async function readItemCounts(tx: Transaction): Promise<ContentItemCounts> {
+  const { cards, questions } = schema;
+  const cardCounts = await tx
+    .select({ id: cards.deckId, items: count() })
+    .from(cards)
+    .groupBy(cards.deckId);
+  const questionCounts = await tx
+    .select({ id: questions.quizId, items: count() })
+    .from(questions)
+    .where(isNull(questions.removedAt))
+    .groupBy(questions.quizId);
+  const byId = (rows: { id: string; items: number }[]) =>
+    Object.fromEntries(rows.map(({ id, items }) => [id, items]));
+  return { cards: byId(cardCounts), questions: byId(questionCounts) };
+}
+
 /** What a call loaded: the rows as they were, and the store the sample arm's code ran over. */
 interface Loaded {
   store: SampleStore;
   catalogue?: { rows: CatalogueRows; value: CatalogueSeed };
   content?: { rows: ContentRows; value: ContentRecords };
+  /** How many items each deck and quiz has, loaded with the content, read only. */
+  itemCounts?: ContentItemCounts;
   /**
    * The video Courses, loaded with the content, read only: an Exam or Subject
    * with one can't be deleted (Phase 5, ticket 01). The Course builder
@@ -202,6 +224,7 @@ async function load(
   if (parts.includes("content")) {
     const rows = await readContentRows(tx);
     loaded.content = { rows, value: contentFromRows(rows) };
+    loaded.itemCounts = await readItemCounts(tx);
     loaded.courses = (await tx.select().from(schema.courses)).map(courseFromRow);
   }
   if (parts.includes("staff")) {
@@ -417,6 +440,7 @@ async function load(
       return sample.uploads;
     },
     ...(uploadAt ? { uploadAt } : {}),
+    ...(loaded.itemCounts ? { itemCounts: loaded.itemCounts } : {}),
   };
   return { store, ...loaded, contentNow: () => content };
 }
@@ -784,7 +808,7 @@ function refusedByForeignKey<Args extends unknown[], Value>(
 ): Call<Args, AdminResult<Value>> {
   return async (...args) => {
     try {
-      // The content too: a deck, quiz or Reviewer PDF on a Topic is what blocks it.
+      // The content too: a Topic's cards, questions or Reviewer PDF are what block it.
       return await stampedWrite(call, WITH_CONTENT)(...args);
     } catch (error) {
       if (postgresErrorCode(error) !== FOREIGN_KEY_VIOLATION) throw error;

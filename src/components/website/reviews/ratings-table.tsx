@@ -4,7 +4,7 @@ import { useId } from "react";
 import { REVIEWS_SECTION_IDS } from "@/components/website/reviews/section-ids";
 import { reviewsPageCopy } from "@/content/reviews-page";
 import { figuresAsOf } from "@/lib/catalogue/best-sellers";
-import { formatCount, formatRating } from "@/lib/catalogue/figures";
+import { countOf, formatRating } from "@/lib/catalogue/figures";
 import { reviewsHref } from "@/lib/catalogue/review-filters";
 import { formatAsOf } from "@/lib/manila-time";
 import { cn } from "@/lib/utils";
@@ -86,7 +86,7 @@ export function RatingsTable({ products, selectedSlug }: RatingsTableProps) {
                     </span>
                   </span>
                   <span className="text-right font-mono text-xs font-medium whitespace-nowrap text-ayc-slate">
-                    {copy.ratingCount(formatCount(product.shopee.ratingCount))}
+                    {countOf(product.shopee.ratingCount, "rating")}
                   </span>
                 </Link>
               </li>

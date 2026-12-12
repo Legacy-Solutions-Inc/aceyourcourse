@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useId, useState, useTransition } from "react";
+import { type FormEvent, useEffect, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import {
@@ -99,6 +99,9 @@ export function CourseSettings({ opened, exams, actions, role }: CourseSettingsP
   const [answer, setAnswer] = useState<AdminActionState<unknown>>({ status: "idle" });
   const [blocked, setBlocked] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  // Where a saved Course opens next. The page goes there only once the save's
+  // transition has ended, so "Saving…" never waits on the next page's read.
+  const [opening, setOpening] = useState<string | null>(null);
   const descriptionId = useId();
   const examId = useId();
   const subjectId = useId();
@@ -107,9 +110,13 @@ export function CourseSettings({ opened, exams, actions, role }: CourseSettingsP
   const errors = fieldErrorsOf(answer);
   const conflict = conflictOf(answer);
 
+  useEffect(() => {
+    if (opening && !pending) router.push(opening);
+  }, [opening, pending, router]);
+
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || opening) return;
     const coverState = photoState(cover);
     if (coverState !== "ready") {
       setBlocked(coverState === "pending" ? WAIT_FOR_COVER : COVER_FAILED);
@@ -127,8 +134,7 @@ export function CourseSettings({ opened, exams, actions, role }: CourseSettingsP
       setAnswer(state);
       if (state.status !== "saved") return;
       toast(`✓ ${opened ? "SAVED" : "ADDED"} · ${state.value.title.toUpperCase()}`);
-      router.push(paths.admin.course(state.value.id));
-      router.refresh();
+      setOpening(paths.admin.course(state.value.id));
     });
   }
 
@@ -245,15 +251,19 @@ export function CourseSettings({ opened, exams, actions, role }: CourseSettingsP
           course={course}
           exam={exam}
           switching={
-            opened && role === "owner"
-              ? { opened, action: actions.saveCourseAccess, onSwitched: () => router.refresh() }
-              : null
+            opened && role === "owner" ? { opened, action: actions.saveCourseAccess } : null
           }
         />
 
         <div className="flex flex-wrap items-center gap-2.5 border-t-[1.5px] pt-3.5">
-          <button type="submit" disabled={pending} className={PRIMARY_BUTTON}>
-            {pending ? "Saving…" : opened ? "Save settings" : "Add course"}
+          <button type="submit" disabled={pending || opening !== null} className={PRIMARY_BUTTON}>
+            {pending
+              ? "Saving…"
+              : opening
+                ? "Opening course…"
+                : opened
+                  ? "Save settings"
+                  : "Add course"}
           </button>
           {line ? (
             <p role="alert" className="font-mono text-[11px] font-medium text-destructive">
@@ -299,7 +309,6 @@ export function CourseSettings({ opened, exams, actions, role }: CourseSettingsP
                 onDeleted={() => {
                   toast(`✓ DELETED · ${opened.course.title.toUpperCase()}`);
                   router.push(paths.admin.courses);
-                  router.refresh();
                 }}
               />
             )}
@@ -321,7 +330,6 @@ function deleteDescription({ modules }: AdminCourse): string {
 interface AccessSwitching {
   opened: AdminCourse;
   action: AdminAction<Course>;
-  onSwitched: () => void;
 }
 
 /**
@@ -375,7 +383,7 @@ function accessRefusal(state: AdminActionState<unknown>): string {
 
 /** The Owner's two choices, and the confirmation before a switch. */
 function AccessChoice({ switching }: { switching: AccessSwitching }) {
-  const { opened, action, onSwitched } = switching;
+  const { opened, action } = switching;
   const { course } = opened;
   const [asked, setAsked] = useState<Course["access"] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -397,8 +405,8 @@ function AccessChoice({ switching }: { switching: AccessSwitching }) {
         return;
       }
       setAsked(null);
+      // The save clears the courses tag, so its answer carried the fresh page.
       toast(to === "included" ? "✓ INCLUDED IN ALL-ACCESS" : "✓ SOLD SEPARATELY");
-      onSwitched();
     });
   }
 
@@ -486,6 +494,7 @@ function CourseVisibility({
     refused: visibilityRefusal,
     onSaved: ({ visibility }) =>
       toast(visibility === "visible" ? "✓ VISIBLE TO MEMBERS" : "✓ HIDDEN FROM MEMBERS"),
+    revalidates: true,
   });
   return (
     <div className="flex flex-col gap-1.5 border-t-[1.5px] pt-3.5">

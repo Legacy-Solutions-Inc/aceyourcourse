@@ -1,6 +1,6 @@
 import { Marquee } from "@/components/website/marquee";
 import { homeCopy } from "@/content/home";
-import { formatCount, formatRating } from "@/lib/catalogue/figures";
+import { formatRating } from "@/lib/catalogue/figures";
 import type { ShopStats } from "@/services/catalogue.types";
 
 const copy = homeCopy.ticker;
@@ -19,7 +19,7 @@ interface HomeTickerProps {
 export function HomeTicker({ shopStats, examCodes }: HomeTickerProps) {
   const items = copy.items({
     rating: formatRating(shopStats.rating),
-    ratingCount: formatCount(shopStats.ratingCount),
+    ratingCount: shopStats.ratingCount,
     examCodes,
   });
   return (

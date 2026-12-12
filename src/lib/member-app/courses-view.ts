@@ -1,3 +1,4 @@
+import { countOf } from "@/lib/catalogue/figures";
 import { videoLength } from "@/lib/courses/course-rules";
 import { manilaDate, manilaDayStart } from "@/lib/manila-time";
 import type { LessonResume } from "@/lib/member-app/progress";
@@ -87,11 +88,9 @@ export interface CourseCardView {
   free: { label: string; href: string } | null;
 }
 
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-
 /** Pure: "3 MODULES · 32 LESSONS". */
 export const countsLabel = (modules: number, lessons: number) =>
-  `${plural(modules, "MODULE", "MODULES")} · ${plural(lessons, "LESSON", "LESSONS")}`;
+  `${countOf(modules, "MODULE", "MODULES")} · ${countOf(lessons, "LESSON", "LESSONS")}`;
 
 /** Pure: whether a card's way in is the Exam's All-Access ("See plans", "Renew access"), not the Course's own price. */
 export const leadsToPlans = (state: CourseCardState) => state === "see-plans" || state === "renew";
@@ -150,7 +149,7 @@ export function courseCard(course: MemberCourse, unlock: UnlockRoute): CourseCar
     free:
       locked && course.firstFreeLessonId
         ? {
-            label: plural(course.freePreviewLessons, "FREE LESSON", "FREE LESSONS"),
+            label: countOf(course.freePreviewLessons, "FREE LESSON", "FREE LESSONS"),
             href: lessonHref(course.firstFreeLessonId),
           }
         : null,

@@ -636,6 +636,64 @@ export function describeCatalogueContract(arm: CatalogueArm) {
         ).toEqual(expected);
       });
 
+      describe("a Coming Soon Product that keeps a stored price, variations, Listing and figures (UAT A-19)", () => {
+        /** The CE Solving Notebook, Coming Soon, with everything a Live Product sells with. */
+        const withStoredSale = () =>
+          seamWith((seed) => {
+            Object.assign(product(seed, "ce-solving-notebook"), {
+              priceFrom: 1000,
+              priceTo: 99900,
+              variations: [{ name: "SOLVING NOTEBOOK: A5", price: 1000 }],
+              listings: { shopee: "https://shopee.ph/CE-Solving-Notebook-i.1.2" },
+              shopee: { rating: 5, ratingCount: 900, unitsSold: 9000, asOf: "2026-10-29" },
+            });
+          });
+
+        const SHOWN_WITHOUT_SALE = {
+          state: "coming-soon",
+          priceFrom: null,
+          priceTo: null,
+          variations: [],
+          listings: {},
+          shopee: null,
+        };
+
+        it("shows it with no price, variations, Listing or figures on its page", async () => {
+          const seam = await withStoredSale();
+          expect(await seam.getProductBySlug("ce-solving-notebook")).toMatchObject(
+            SHOWN_WITHOUT_SALE,
+          );
+        });
+
+        it("lists it under Coming Soon with none of them", async () => {
+          const seam = await withStoredSale();
+          const { items } = await seam.listProducts({ state: "coming-soon", examCode: "CE" });
+          expect(items.find((p) => p.slug === "ce-solving-notebook")).toMatchObject(
+            SHOWN_WITHOUT_SALE,
+          );
+        });
+
+        it("leaves it out of the Products count, every sort and the price filter", async () => {
+          const seam = await withStoredSale();
+          const result = await seam.listProducts();
+          expect(slugs(result)).toEqual(LIVE_BY_UNITS_SOLD);
+          expect(result.total).toBe(8);
+          for (const sort of ["price-asc", "price-desc", "top-rated"] as const) {
+            expect(slugs(await seam.listProducts({ sort }))).not.toContain("ce-solving-notebook");
+          }
+          expect(await seam.listProducts({ maxPrice: 100 })).toEqual({ items: [], total: 0 });
+        });
+
+        it("leaves it out of the best sellers and related Products", async () => {
+          const seam = await withStoredSale();
+          expect(slugs({ items: await seam.listBestSellers(50) })).toEqual(LIVE_BY_UNITS_SOLD);
+          const cards = await seam.getProductBySlug("ce-formula-flash-cards");
+          if (!cards) throw new Error("the seed has the CE Formula Flash Cards");
+          const related = await seam.listRelatedProducts(cards, 50);
+          expect(slugs(related)).not.toContain("ce-solving-notebook");
+        });
+      });
+
       it("filters Coming Soon Products by Exam and format", async () => {
         expect(slugs(await seam.listProducts({ state: "coming-soon", examCode: "EE" }))).toEqual([
           "ee-notebook",

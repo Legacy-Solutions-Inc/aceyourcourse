@@ -173,7 +173,7 @@ function TopicRow({
               buttonClassName="min-h-6 cursor-pointer text-[13px] font-semibold text-destructive hover:underline"
               tag="DELETE TOPIC"
               title={`Delete “${topic.name}” from ${subject}?`}
-              description="It’s empty, so nothing else goes with it. This can’t be undone."
+              description="It’s empty. If it once had a quiz, Members’ past attempts go with it. This can’t be undone."
               confirmLabel="Delete topic"
               send={() => callAdminAction(actions.removeTopic, { input: { id: topic.id } })}
               onDeleted={() => {

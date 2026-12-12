@@ -72,17 +72,17 @@ describe("catalogue seed: counts", () => {
 });
 
 describe("catalogue seed: validation first", () => {
-  it("refuses a Coming Soon Product with a price before touching the database", async () => {
+  it("refuses a Live Product with no price before touching the database", async () => {
     const seed = structuredClone(CATALOGUE_SEED);
-    const soon = seed.products.find((p) => p.slug === "ce-solving-notebook");
-    if (!soon) throw new Error("the seed has no ce-solving-notebook");
-    soon.priceFrom = 50000;
+    const cards = seed.products.find((p) => p.slug === "ce-formula-flash-cards");
+    if (!cards) throw new Error("the seed has no ce-formula-flash-cards");
+    cards.priceFrom = null;
 
-    const index = seed.products.indexOf(soon);
+    const index = seed.products.indexOf(cards);
     expect(await seedCatalogue(untouchable, seed)).toEqual({
       ok: false,
       reason: "invalid",
-      errors: [`products.${index}.priceFrom: a Coming Soon Product has no price`],
+      errors: [`products.${index}.priceFrom: a Live Product needs a price above 0`],
     });
   });
 

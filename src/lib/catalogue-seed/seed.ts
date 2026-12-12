@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 
+import { countOf } from "@/lib/catalogue/figures";
 import type { Database } from "@/lib/db/connect";
 import * as schema from "@/lib/db/schema";
 import { betaTesterToRow, planToRow, SEEDED_RECORD, staffToRows } from "@/services/admin.rows";
@@ -71,23 +72,20 @@ export function seedCounts(seed: CatalogueSeed): SeedCounts {
   };
 }
 
-const plural = (count: number, one: string, many = `${one}s`) =>
-  `${count} ${count === 1 ? one : many}`;
-
 /** Pure: the counts as the command prints them, one line each. */
 export function formatSeedCounts(counts: SeedCounts): string[] {
   const products = counts.liveProducts + counts.comingSoonProducts;
   return [
-    `${plural(counts.exams, "Exam")}, ${plural(counts.subjects, "Subject")}`,
-    `${plural(products, "Product")} (${counts.liveProducts} Live, ${counts.comingSoonProducts} Coming Soon)`,
-    plural(counts.reviews, "Review"),
-    plural(counts.faqs, "FAQ"),
+    `${countOf(counts.exams, "Exam")}, ${countOf(counts.subjects, "Subject")}`,
+    `${countOf(products, "Product")} (${counts.liveProducts} Live, ${counts.comingSoonProducts} Coming Soon)`,
+    countOf(counts.reviews, "Review"),
+    countOf(counts.faqs, "FAQ"),
   ];
 }
 
 /** Pure: the line the command prints for the sample staff a local load added. */
 export function formatSampleStaff({ staff, invites }: SampleStaffCounts): string {
-  return `${plural(staff, "sample Staff User")} and ${plural(invites, "Invite")}, for "Sign in as"`;
+  return `${countOf(staff, "sample Staff User")} and ${countOf(invites, "Invite")}, for "Sign in as"`;
 }
 
 /** Every Catalogue table, parents before children, the order rows are written in. */

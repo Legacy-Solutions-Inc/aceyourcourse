@@ -233,6 +233,9 @@ const REGISTRY: Record<string, Record<string, Entry>> = {
     requestDeletion: member(() => account.requestDeletion({ error: null }, deletionForm())),
   },
   "./(shell)/actions.ts": {
+    startCountdown: member(() =>
+      targetExams.startCountdown({ error: null }, examForm("2099-04-18")),
+    ),
     addExam: member(() => targetExams.addExam({ error: null }, examForm("2099-04-18"))),
     changeExamDate: member(() =>
       targetExams.changeExamDate({ error: null, saved: false }, examForm("2099-04-18")),

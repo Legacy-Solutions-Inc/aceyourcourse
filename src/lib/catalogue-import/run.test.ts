@@ -132,7 +132,7 @@ describe("runImport", () => {
       const cards = productRow(sheets, CARDS);
       cards.photos = "cover.jpg|missing.jpg";
       cards.lazada_url = "https://shopee.ph/ce-cards-i.1.2";
-      productRow(sheets, "ce-solving-notebook").price_from = "₱500";
+      productRow(sheets, "ce-solving-notebook").price_from = "abc";
       sheets.reviews.push({ product_slug: CARDS, stars: "6", text: "Good" });
     });
     // A valid photo the run would optimise, had nothing else been wrong.

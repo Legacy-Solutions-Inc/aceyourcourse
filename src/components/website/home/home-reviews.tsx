@@ -5,7 +5,7 @@ import { MarketplaceLink } from "@/components/website/marketplace-link";
 import { Marquee } from "@/components/website/marquee";
 import { ReviewCard } from "@/components/website/review-card";
 import { homeCopy } from "@/content/home";
-import { formatCount, formatRating } from "@/lib/catalogue/figures";
+import { formatRating } from "@/lib/catalogue/figures";
 import { formatAsOf } from "@/lib/manila-time";
 import type { ReviewWithProduct, ShopStats } from "@/services/catalogue.types";
 
@@ -71,7 +71,7 @@ export function HomeReviews({ reviews, shopStats, shopeeShopLink }: HomeReviewsP
               ★★★★★
             </span>
             <span className="font-mono text-xs font-medium">
-              {copy.shopRatings(formatCount(shopStats.ratingCount))}
+              {copy.shopRatings(shopStats.ratingCount)}
             </span>
             <span className="font-mono text-[11px] text-ayc-slate">
               {formatAsOf(shopStats.asOf)}

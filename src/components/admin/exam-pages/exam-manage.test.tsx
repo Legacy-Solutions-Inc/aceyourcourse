@@ -10,6 +10,9 @@ import type { Exam } from "@/services/catalogue.types";
 
 import { AddExamForm, AddSubjectForm, DeleteExam, RemoveSubject } from "./exam-manage";
 
+// The production site URL, set before the environment is read at import.
+vi.hoisted(() => vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://www.aceyourcourse.com"));
+
 // "+ Add exam", "+ Add subject", a Subject's remove button and "Delete exam"
 // (ticket 23), saving through stub Server Actions that answer as adminAction
 // would. The router is the framework boundary, so it's replaced.
@@ -123,7 +126,7 @@ describe("+ Add exam", () => {
     const user = userEvent.setup();
     render(<AddExamForm action={answering()} />);
     await user.type(screen.getByLabelText("EXAM CODE"), "ChE");
-    expect(screen.getByText(/aceyourcourse\.ph\/exams\/che$/)).toBeInTheDocument();
+    expect(screen.getByText("2–6 letters · www.aceyourcourse.com/exams/che")).toBeInTheDocument();
   });
 
   it("keeps the typed values when the code is already an Exam, saying so on the field", async () => {

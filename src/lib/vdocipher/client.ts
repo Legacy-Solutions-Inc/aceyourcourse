@@ -6,6 +6,8 @@ import { isVdoCipherUploadLink } from "@/lib/vdocipher/hosts";
 import type {
   PlaybackPass,
   UploadPermission,
+  UploadRefusal,
+  UploadRefusalReason,
   VideoService,
   VideoStatus,
 } from "@/services/video.types";
@@ -27,7 +29,9 @@ import type {
 //   once light, so it reads on white lecture slides and dark footage alike.
 // The API secret is sent only as the Authorization header ("Apisecret …"). It
 // stays on the server: this module is server-only, and nothing it logs or
-// answers carries the secret or VdoCipher's raw response.
+// answers carries the secret or VdoCipher's raw response. A refusal's log line
+// carries only the status and VdoCipher's own "message", made safe by
+// safeMessage (UAT V-07).
 //
 // VdoCipher docs (read 2026-11-28):
 // - https://www.vdocipher.com/docs/server/upload/credentials
@@ -104,7 +108,43 @@ const videoSchema = z.object({
 
 const otpSchema = z.object({ otp: z.string().min(1), playbackInfo: z.string().min(1) });
 
-type Answer = { ok: true; body: unknown } | { ok: false; why: string };
+/** What an error answer may carry: VdoCipher says why in "message". */
+const refusalSchema = z.object({ message: z.string() });
+
+/** How much of VdoCipher's message a log line keeps. */
+const MESSAGE_LENGTH = 200;
+
+/**
+ * Pure: VdoCipher's message from an error answer, safe to log: on one line,
+ * the API secret taken out (before the cut, so no part of it is left), and at
+ * most 200 characters. Empty when the answer has none.
+ */
+function safeMessage(body: unknown, apiSecret: string): string {
+  const parsed = refusalSchema.safeParse(body);
+  if (!parsed.success) return "";
+  return parsed.data.message
+    .replaceAll(apiSecret, "[secret]")
+    .replace(/[\p{C}\p{Z}]+/gu, " ")
+    .trim()
+    .slice(0, MESSAGE_LENGTH);
+}
+
+/**
+ * Pure: the reason an error answer makes clear, or null. The quota comes first,
+ * as a full account can answer 403 too. A 429 is only asking too often, and a
+ * 5xx is VdoCipher's own trouble.
+ */
+function refusalReason(status: number, message: string): UploadRefusalReason | null {
+  if (status === 429 || status >= 500) return null;
+  const full =
+    /\bquota\b/i.test(message) ||
+    (/\bstorage\b/i.test(message) && /limit|full|exceed|insufficient|not enough/i.test(message));
+  if (full) return "quota";
+  return status === 401 || status === 403 ? "unauthorised" : null;
+}
+
+type Answer =
+  { ok: true; body: unknown } | { ok: false; why: string; reason: UploadRefusalReason | null };
 
 export function createVdoCipherClient({
   apiSecret,
@@ -124,18 +164,25 @@ export function createVdoCipherClient({
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch {
-      return { ok: false, why: "no answer" };
+      return { ok: false, why: "no answer", reason: null };
     }
     const body: unknown = await response.json().catch(() => null);
-    return response.ok ? { ok: true, body } : { ok: false, why: `HTTP ${response.status}` };
+    if (response.ok) return { ok: true, body };
+    const { status } = response;
+    const message = safeMessage(body, apiSecret);
+    return {
+      ok: false,
+      why: message ? `HTTP ${status}: ${message}` : `HTTP ${status}`,
+      reason: refusalReason(status, message),
+    };
   }
 
-  async function uploadPermission(title: string): Promise<UploadPermission | null> {
+  async function uploadPermission(title: string): Promise<UploadPermission | UploadRefusal | null> {
     const query = new URLSearchParams({ title });
     const answer = await call(`/videos?${query.toString()}`, { method: "PUT" });
     if (!answer.ok) {
       log(`VdoCipher didn't give upload permission (${answer.why}).`);
-      return null;
+      return answer.reason && { refused: answer.reason };
     }
     const parsed = credentialsSchema.safeParse(answer.body);
     if (!parsed.success) {

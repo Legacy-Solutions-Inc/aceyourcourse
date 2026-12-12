@@ -19,6 +19,7 @@ import type {
   AccessPassGrant,
   Card,
   CardMark,
+  ContentItemCounts,
   Deck,
   DeckPosition,
   Question,
@@ -250,6 +251,12 @@ export interface SampleStore {
    * (uploads.mock.ts); the Admin's database arm sets Storage's (ticket 17).
    */
   uploadAt?: UploadLookup;
+  /**
+   * How many cards each deck and questions each quiz has. Unset, they're
+   * counted from `cards` and `questions`; the Admin's database arm, which
+   * doesn't load those, sets its own counts.
+   */
+  itemCounts?: ContentItemCounts;
 }
 
 const STORE = Symbol.for("aceyourcourse.admin.sample-store");

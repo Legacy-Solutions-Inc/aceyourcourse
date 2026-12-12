@@ -1,7 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetSampleStore } from "@/services/mock/sample-store";
+
+import { clearFakeCache } from "../../../../test/fake-next-cache";
 
 // The 403 screen's copy for each reason, the logged time, and the second button,
 // which follows the Member App switch (MEMBER_APP_LIVE).
@@ -21,8 +23,14 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-async function renderDenied(reason: string, { memberAppLive = false } = {}) {
-  vi.stubEnv("MEMBER_APP_LIVE", memberAppLive ? "true" : "false");
+// Next's data cache, kept across vi.resetModules() as it outlives a redeploy.
+vi.mock("next/cache", async () => (await import("../../../../test/fake-next-cache")).fakeNextCache);
+
+async function renderDenied(
+  reason: string,
+  { memberAppLive = "false" as "true" | "false" | undefined } = {},
+) {
+  vi.stubEnv("MEMBER_APP_LIVE", memberAppLive);
   vi.resetModules();
   const { default: DeniedPage } = await import("./page");
   render(await DeniedPage({ searchParams: Promise.resolve({ reason }) }));
@@ -32,6 +40,7 @@ describe("403 screen", () => {
   beforeEach(() => {
     jar.clear();
     resetSampleStore();
+    clearFakeCache();
   });
 
   afterEach(() => {
@@ -69,12 +78,34 @@ describe("403 screen", () => {
 
   it("offers the member app instead once the Member App switch is on", async () => {
     jar.set("ayc_admin_sample", "juan.delacruz@gmail.com");
-    await renderDenied("not-staff", { memberAppLive: true });
+    await renderDenied("not-staff", { memberAppLive: "true" });
     expect(screen.getByRole("link", { name: "Go to the member app" })).toHaveAttribute(
       "href",
       "/app",
     );
     expect(screen.queryByRole("link", { name: "Go to the website" })).not.toBeInTheDocument();
+  });
+
+  it("offers the website while MEMBER_APP_LIVE is unset", async () => {
+    jar.set("ayc_admin_sample", "juan.delacruz@gmail.com");
+    await renderDenied("not-staff", { memberAppLive: undefined });
+    expect(screen.getByRole("link", { name: "Go to the website" })).toHaveAttribute("href", "/");
+    expect(screen.queryByRole("link", { name: "Go to the member app" })).not.toBeInTheDocument();
+  });
+
+  it("follows the switch after it's turned on and off, though the settings stay cached", async () => {
+    jar.set("ayc_admin_sample", "juan.delacruz@gmail.com");
+    await renderDenied("not-staff", { memberAppLive: "false" });
+    cleanup();
+
+    await renderDenied("not-staff", { memberAppLive: "true" });
+    expect(screen.getByRole("link", { name: "Go to the member app" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Go to the website" })).not.toBeInTheDocument();
+    cleanup();
+
+    await renderDenied("not-staff", { memberAppLive: "false" });
+    expect(screen.getByRole("link", { name: "Go to the website" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Go to the member app" })).not.toBeInTheDocument();
   });
 
   it("shows no logged time when no attempt was recorded", async () => {

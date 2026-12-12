@@ -191,7 +191,8 @@ describe("ReviewPanel", () => {
         variations: [],
       },
     ],
-    pinnedOnHome: 0,
+    pinnedOnHome: 7,
+    pinnedHidden: 2,
     query: { q: null, exam: "CE", stars: null, pinned: false },
   };
 
@@ -220,6 +221,11 @@ describe("ReviewPanel", () => {
         list={list}
         actions={actions}
       />,
+    );
+
+    // The same counter as the list's, so both add up to the pins.
+    expect(screen.getByRole("switch", { name: "Pin on Home" })).toHaveAccessibleDescription(
+      "7 OF 9 PINNED ON HOME · +2 PINNED ON HIDDEN PRODUCTS",
     );
 
     await user.type(screen.getByLabelText("REVIEW TEXT · COPY WORD FOR WORD"), "Sulit!");

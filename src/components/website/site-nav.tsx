@@ -1,6 +1,8 @@
+import { headers } from "next/headers";
 import Link from "next/link";
 
 import { AnnouncementBar } from "@/components/website/announcement-bar";
+import { AnnouncementGate } from "@/components/website/announcement-gate";
 import { BrandLogo } from "@/components/website/brand-logo";
 import { ExamsMenu } from "@/components/website/exams-menu";
 import { MobileNav } from "@/components/website/mobile-nav";
@@ -9,6 +11,7 @@ import { SITE_LINKS } from "@/components/website/site-links";
 import { config } from "@/config";
 import { websiteCopy } from "@/content/website";
 import { visibleAnnouncement } from "@/lib/announcement";
+import { cn } from "@/lib/utils";
 import { paths } from "@/paths";
 import { getWebsiteSettings, listExams } from "@/services/catalogue";
 
@@ -19,7 +22,11 @@ import { getWebsiteSettings, listExams } from "@/services/catalogue";
  * The header is the sticky positioning parent for the Exams menu panel.
  */
 export async function SiteNav() {
-  const [exams, settings] = await Promise.all([listExams(), getWebsiteSettings()]);
+  const [exams, settings, requestHeaders] = await Promise.all([
+    listExams(),
+    getWebsiteSettings(),
+    headers(),
+  ]);
   const { memberAppLive } = settings;
 
   const announcement = visibleAnnouncement(settings.announcement, settings);
@@ -27,6 +34,7 @@ export async function SiteNav() {
 
   return (
     <header className="sticky top-0 z-50 border-b-[1.5px] bg-background">
+      <AnnouncementGate id={announcement.id} nonce={requestHeaders.get("x-nonce") ?? undefined} />
       <AnnouncementBar id={announcement.id} messages={announcement.messages} />
 
       <div className="mx-auto flex min-h-18 max-w-360 items-center justify-between gap-5 px-[clamp(20px,5vw,72px)]">
@@ -53,24 +61,30 @@ export async function SiteNav() {
           </ul>
         </nav>
 
+        {/* Both buttons fit beside the site links from 1024 px; below that, one Sign in does. */}
         {memberAppLive ? (
-          <div className="hidden items-center gap-2.5 wide:flex">
+          <div className="hidden shrink-0 items-center gap-2.5 lg:flex">
             <Link
               href={paths.memberApp.home}
-              className="flex min-h-11 items-center border-[1.5px] px-4 text-sm font-bold transition-colors hover:bg-ayc-sand"
+              className="flex min-h-11 items-center border-[1.5px] px-4 text-sm font-bold whitespace-nowrap transition-colors hover:bg-ayc-sand"
             >
               {websiteCopy.nav.signIn}
             </Link>
             <Link
               href={paths.memberApp.home}
-              className="flex min-h-11 items-center gap-2 border-[1.5px] bg-accent px-4 text-sm font-extrabold text-accent-foreground shadow-hard-sm transition-[transform,box-shadow] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard-md motion-reduce:transition-none"
+              className="flex min-h-11 items-center gap-2 border-[1.5px] bg-accent px-4 text-sm font-extrabold whitespace-nowrap text-accent-foreground shadow-hard-sm transition-[transform,box-shadow] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard-md motion-reduce:transition-none"
             >
               {websiteCopy.nav.startReviewing} <span aria-hidden="true">→</span>
             </Link>
           </div>
         ) : null}
 
-        <div className="flex items-center gap-2 wide:hidden">
+        <div
+          className={cn(
+            "flex shrink-0 items-center gap-2",
+            memberAppLive ? "lg:hidden" : "wide:hidden",
+          )}
+        >
           {memberAppLive ? (
             <Link
               href={paths.memberApp.home}
@@ -79,11 +93,13 @@ export async function SiteNav() {
               {websiteCopy.nav.signIn}
             </Link>
           ) : null}
-          <MobileNav
-            exams={examTiles}
-            shopLinks={settings.shopLinks}
-            memberAppLive={memberAppLive}
-          />
+          <div className="wide:hidden">
+            <MobileNav
+              exams={examTiles}
+              shopLinks={settings.shopLinks}
+              memberAppLive={memberAppLive}
+            />
+          </div>
         </div>
       </div>
     </header>

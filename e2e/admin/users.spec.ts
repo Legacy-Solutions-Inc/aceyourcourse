@@ -294,7 +294,11 @@ test.describe("the Owner gives and removes a Course (Phase 5, ticket 07)", () =>
       await give.getByRole("combobox", { name: "COURSE" }).selectOption({
         label: "HPGE Crash Course · CE",
       });
+      // Without a reason it's refused under the field, and nothing is given.
+      await give.getByRole("button", { name: "Give Course" }).click();
+      await expect(give.getByText("ENTER A REASON · IT’S SAVED IN STAFF ACTIVITY")).toBeVisible();
       await expectNoBlockingViolations(owner);
+      await give.getByLabel("REASON · SAVED IN STAFF ACTIVITY").fill("Goodwill after video issue");
       await give.getByRole("button", { name: "Give Course" }).click();
       await expect(courses.getByRole("status")).toHaveText(
         "✓ GAVE THE HPGE CRASH COURSE · NO PAYMENT COLLECTED",
@@ -314,6 +318,7 @@ test.describe("the Owner gives and removes a Course (Phase 5, ticket 07)", () =>
       // The Owner removes it, asked first.
       await given.getByRole("button", { name: "Remove… HPGE Crash Course" }).click();
       const remove = owner.getByRole("dialog", { name: "Remove the HPGE Crash Course from Bea?" });
+      await remove.getByLabel("REASON · SAVED IN STAFF ACTIVITY").fill("Given by mistake");
       await remove.getByRole("button", { name: "Remove Course" }).click();
       await expect(courses.getByRole("status")).toHaveText("✓ REMOVED THE HPGE CRASH COURSE");
       await expect(courses).toContainText("No Courses.");

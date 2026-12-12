@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] The playback pass's `annotate` holds two `rtext` items with the same text: one dark (`0x000000`) and one light (`0xFFFFFF`), each at alpha `0.50`, size `15`, interval `5000`
 - [ ] Member and Admin preview passes both get it (one shared code path)

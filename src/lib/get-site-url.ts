@@ -11,3 +11,15 @@ export function getSiteURL(): string {
   url = url.endsWith("/") ? url : `${url}/`;
   return url;
 }
+
+/**
+ * Pure: a page's address as the Admin shows it: the site's host and the path,
+ * with no scheme and no trailing slash, e.g. "www.aceyourcourse.com/exams/ce",
+ * and the bare host for Home.
+ */
+export function siteAddress(path: string): string {
+  const host = getSiteURL()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/+$/, "");
+  return `${host}${path}`.replace(/\/$/, "");
+}

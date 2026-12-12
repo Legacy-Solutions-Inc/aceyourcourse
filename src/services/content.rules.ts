@@ -1,10 +1,13 @@
 import {
+  type Card,
   CONTENT_KINDS,
   type ContentCounts,
+  type ContentItemCounts,
   type ContentKind,
   type ContentRecords,
   type ContentVisibility,
   type Deck,
+  type Question,
   type Quiz,
   type ReviewerPdf,
   type Topic,
@@ -138,9 +141,44 @@ export function visibilityAfterRemoval(
     : { visibility, hidden: false };
 }
 
-/** Pure: what a Topic holds. */
-export function topicContentOf(topicId: string, content: ContentRecords): TopicContent {
-  const records = recordsOf(topicId, content);
+/** Pure: how many cards each deck has, and how many questions are still in each quiz. */
+export function itemCountsOf(
+  cards: readonly Card[],
+  questions: readonly Question[],
+): ContentItemCounts {
+  const countBy = (ids: string[]) => {
+    const counts: Record<string, number> = {};
+    for (const id of ids) counts[id] = (counts[id] ?? 0) + 1;
+    return counts;
+  };
+  return {
+    cards: countBy(cards.map((card) => card.deckId)),
+    questions: countBy(
+      questions.filter((question) => question.removedAt === null).map(({ quizId }) => quizId),
+    ),
+  };
+}
+
+/**
+ * Pure: the records that are real content: a deck with a card, a quiz with a
+ * question still in it, and every Reviewer PDF. A deck or quiz keeps its
+ * record once it's emptied, and that alone never blocks a delete.
+ */
+function withItems(content: ContentRecords, items: ContentItemCounts): ContentRecords {
+  return {
+    ...content,
+    decks: content.decks.filter((deck) => (items.cards[deck.id] ?? 0) > 0),
+    quizzes: content.quizzes.filter((quiz) => (items.questions[quiz.id] ?? 0) > 0),
+  };
+}
+
+/** Pure: what a Topic holds, empty decks and quizzes left out. */
+export function topicContentOf(
+  topicId: string,
+  content: ContentRecords,
+  items: ContentItemCounts,
+): TopicContent {
+  const records = recordsOf(topicId, withItems(content, items));
   return {
     deck: records.deck?.visibility ?? null,
     quiz: records.quiz?.visibility ?? null,
@@ -148,17 +186,22 @@ export function topicContentOf(topicId: string, content: ContentRecords): TopicC
   };
 }
 
-/** Pure: how much content the Topics that match hold, Hidden, Draft and the rest included. */
+/**
+ * Pure: how much content the Topics that match hold, Hidden, Draft and the
+ * rest included, empty decks and quizzes left out.
+ */
 export function contentCountsOf(
   content: ContentRecords,
+  items: ContentItemCounts,
   matches: (topic: Topic) => boolean,
 ): ContentCounts {
   const ids = new Set(content.topics.filter(matches).map((topic) => topic.id));
   const inTopics = (record: { topicId: string | null }) =>
     record.topicId !== null && ids.has(record.topicId);
+  const held = withItems(content, items);
   return {
-    decks: content.decks.filter(inTopics).length,
-    quizzes: content.quizzes.filter(inTopics).length,
-    reviewerPdfs: content.reviewerPdfs.filter(inTopics).length,
+    decks: held.decks.filter(inTopics).length,
+    quizzes: held.quizzes.filter(inTopics).length,
+    reviewerPdfs: held.reviewerPdfs.filter(inTopics).length,
   };
 }

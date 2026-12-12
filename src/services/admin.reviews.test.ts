@@ -4,6 +4,7 @@ import { newReviewForm, reviewFormValues } from "@/lib/admin/review-form";
 import type { NewReviewForm, ReviewForm } from "@/services/admin.schema";
 import type { AdminReviewRow, StaffActor } from "@/services/admin.types";
 import { listFaqs, listHomeReviews, listReviews } from "@/services/catalogue";
+import { getSampleStore } from "@/services/mock/sample-store";
 
 import { ADMIN_ARMS } from "../../test/admin-arms";
 
@@ -104,6 +105,8 @@ describe.each(ADMIN_ARMS)("Admin seam: Reviews ($name)", (arm) => {
       expect(result.examCodes).toEqual(["CE", "ME", "EE", "MT", "CPA"]);
       expect(result.homeOrder).toEqual(HOME_ORDER);
       expect(result.pinnedOnHome).toBe(9);
+      expect(result.pinnedHidden).toBe(0);
+      expect(result.rows.filter((row) => row.notOnHome)).toEqual([]);
       expect(result.rows[13]).toEqual({
         review: {
           id: QUOTED,
@@ -116,6 +119,7 @@ describe.each(ADMIN_ARMS)("Admin seam: Reviews ($name)", (arm) => {
           homePin: 6,
         },
         product: { shortName: "Ultimate CE Posters 2.0", examCode: "CE" },
+        notOnHome: false,
       });
     });
 
@@ -211,11 +215,32 @@ describe.each(ADMIN_ARMS)("Admin seam: Reviews ($name)", (arm) => {
       // rev-001 and rev-004 are on the hidden flash cards.
       expect(result.homeOrder).toEqual(HOME_ORDER);
       expect(result.pinnedOnHome).toBe(7);
+      expect(result.pinnedHidden).toBe(2);
+      // Its Reviews that aren't pinned say nothing about Home.
+      expect(ids(result.rows.filter((row) => row.notOnHome))).toEqual(["rev-001", "rev-004"]);
+      expect((await list({ exam: "ME" })).pinnedHidden).toBe(2);
       expect(await homeIds()).toEqual(
         HOME_ORDER.filter((id) => id !== "rev-001" && id !== "rev-004"),
       );
     });
   });
+
+  // The seam refuses a Coming Soon Product with Reviews, and so does a reset, so
+  // only the sample store can be put in that state.
+  it.runIf(arm.name === "sample data")(
+    "counts a pin on a Coming Soon Product as not on Home",
+    async () => {
+      const posters = getSampleStore().catalogue.products.find((p) => p.id === "prd-005");
+      if (!posters) throw new Error("the seed has no prd-005");
+      posters.state = "coming-soon";
+
+      const result = await list();
+      // rev-013 and rev-014 are on the posters.
+      expect(result.pinnedOnHome).toBe(7);
+      expect(result.pinnedHidden).toBe(2);
+      expect(ids(result.rows.filter((row) => row.notOnHome))).toEqual(["rev-013", "rev-014"]);
+    },
+  );
 
   describe("getReviewForAdmin", () => {
     it("opens a Review with every field and its stamp", async () => {

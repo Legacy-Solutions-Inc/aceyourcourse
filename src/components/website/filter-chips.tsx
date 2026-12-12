@@ -1,3 +1,4 @@
+import { plural } from "@/lib/catalogue/figures";
 import { cn } from "@/lib/utils";
 
 /** What a chip's count is of, read after it by screen readers: "1 review", "3 reviews". */
@@ -54,7 +55,7 @@ export function FilterChip({
       {children}
       <span className="font-mono text-[11px] font-medium">
         {count}
-        <span className="sr-only"> {count === 1 ? noun.one : noun.other}</span>
+        <span className="sr-only"> {plural(count, noun.one, noun.other)}</span>
       </span>
     </button>
   );

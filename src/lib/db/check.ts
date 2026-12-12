@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 
 import type { Sql, TransactionSql } from "postgres";
 
+import { countOf } from "@/lib/catalogue/figures";
 import { CATALOGUE_BUCKET } from "@/lib/catalogue-bucket";
 import { connectSql } from "@/lib/db/connect";
 import { connectionFailureCode, postgresErrorCode } from "@/lib/db/errors";
@@ -252,9 +253,6 @@ function readLocalFacts(migrationsDir: string, configPath: string): LocalFacts |
 
 // ── The report ──────────────────────────────────────────────────────────────
 
-const plural = (count: number, one: string, many = `${one}s`) =>
-  `${count} ${count === 1 ? one : many}`;
-
 const megabytes = (bytes: number) => `${Math.round((bytes / 1024 / 1024) * 10) / 10} MB`;
 
 function describeBucket(bucket: BucketFacts | typeof EXPECTED_BUCKET): string {
@@ -276,16 +274,16 @@ function describeCounts(counts: CatalogueCounts): string[] {
   return [
     "  Catalogue: " +
       [
-        plural(counts.exams, "Exam"),
-        plural(counts.subjects, "Subject"),
-        `${plural(products, "Product")} (${counts.liveProducts} Live, ${counts.comingSoonProducts} Coming Soon)`,
-        plural(counts.photos, "photo"),
-        plural(counts.listings, "Listing"),
-        plural(counts.reviews, "Review"),
-        plural(counts.faqs, "FAQ"),
-        plural(counts.examPages, "Exam page"),
-        plural(counts.sitePages, "Site page"),
-        plural(counts.websiteSettings, "Website settings row"),
+        countOf(counts.exams, "Exam"),
+        countOf(counts.subjects, "Subject"),
+        `${countOf(products, "Product")} (${counts.liveProducts} Live, ${counts.comingSoonProducts} Coming Soon)`,
+        countOf(counts.photos, "photo"),
+        countOf(counts.listings, "Listing"),
+        countOf(counts.reviews, "Review"),
+        countOf(counts.faqs, "FAQ"),
+        countOf(counts.examPages, "Exam page"),
+        countOf(counts.sitePages, "Site page"),
+        countOf(counts.websiteSettings, "Website settings row"),
       ].join(", "),
     describeStaff(counts),
   ];
@@ -293,7 +291,7 @@ function describeCounts(counts: CatalogueCounts): string[] {
 
 /** The staff list's line, as db:check and `pnpm staff:add-owner` both print it. */
 export function describeStaff(counts: Pick<CatalogueCounts, "owners" | "editors" | "invites">) {
-  return `  Staff: ${plural(counts.owners, "Owner")}, ${plural(counts.editors, "Editor")}, ${plural(counts.invites, "Invite")}`;
+  return `  Staff: ${countOf(counts.owners, "Owner")}, ${countOf(counts.editors, "Editor")}, ${countOf(counts.invites, "Invite")}`;
 }
 
 /** Pure: db:check's lines for what it read, and whether every check passed. */
@@ -349,7 +347,7 @@ export function checkReport(
       `Deny-all: ${facts.publicTables} tables in public, each with RLS on and no policy or grant for the browser roles`,
     );
   } else {
-    fail(`Deny-all: ${plural(facts.denyAll.length, "problem")}`, facts.denyAll);
+    fail(`Deny-all: ${countOf(facts.denyAll.length, "problem")}`, facts.denyAll);
   }
 
   if (!facts.bucket) {
@@ -369,7 +367,7 @@ export function checkReport(
   lines.push(
     failed === 0
       ? "All checks passed. Nothing was written."
-      : `${plural(failed, "check")} failed. Nothing was written.`,
+      : `${countOf(failed, "check")} failed. Nothing was written.`,
   );
   return { ok: failed === 0, lines };
 }

@@ -8,6 +8,9 @@ import { CATALOGUE_SEED } from "@/services/mock/catalogue";
 
 import { ProductPanel } from "./product-panel";
 
+// The production site URL, set before the environment is read at import.
+vi.hoisted(() => vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://www.aceyourcourse.com"));
+
 // The panel beside the Products list. A Product added from "+ Add product"
 // opens at its own address, ?product=<id>, in its editor, still saying it saved.
 const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn() }));
@@ -61,7 +64,7 @@ describe("ProductPanel", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("✓ SAVED · LIVE ON THE SITE");
     expect(
-      screen.getByText("PAGE ADDRESS · aceyourcourse.ph/products/mt-notebook"),
+      screen.getByText("PAGE ADDRESS · www.aceyourcourse.com/products/mt-notebook"),
     ).toBeInTheDocument();
 
     // Once another Product is picked, coming back to it opens it as usual.

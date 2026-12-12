@@ -103,14 +103,17 @@ export interface TargetExam {
 /** What the onboarding and add forms send. */
 export interface NewTargetExam {
   examCode: string;
-  /** YYYY-MM-DD, or blank or null to follow the Exam's Official Exam Date. */
+  /**
+   * YYYY-MM-DD, or blank or null to follow the Exam's Official Exam Date, or,
+   * for one the Member removed earlier, to keep the date it had.
+   */
   examDate: string | null;
 }
 
 /** A Target Exam just added, or restored when the Member had removed it earlier. */
 export interface AddedTargetExam {
   targetExam: TargetExam;
-  /** It was removed earlier, and came back with its own date. */
+  /** It was removed earlier, and came back with its progress. */
   restored: boolean;
 }
 

@@ -98,7 +98,7 @@ describe("the VdoCipher client", () => {
 
     it("maps an error, a bad answer or no answer to no permission, logging why without the secret", async () => {
       for (const response of [
-        answer(401, refused),
+        answer(500, refused),
         answer(200, { videoId: VIDEO }),
         new TypeError("fetch failed"),
       ]) {
@@ -107,6 +107,109 @@ describe("the VdoCipher client", () => {
         expect(log).toHaveBeenCalledOnce();
         expect(JSON.stringify(log.mock.calls)).not.toContain(SECRET);
       }
+    });
+  });
+
+  describe("what kind of refusal an upload permission gets", () => {
+    it.each([
+      [403, "Storage limit reached", "quota"],
+      [400, "You have exceeded your storage", "quota"],
+      [402, "Upload quota is used up", "quota"],
+      [401, "Invalid credentials", "unauthorised"],
+      [403, "Forbidden", "unauthorised"],
+    ])("reads HTTP %i %j as %s", async (status, message, reason) => {
+      const { client } = clientAnswering(answer(status, { message }));
+      expect(await client.uploadPermission("A")).toEqual({ refused: reason });
+    });
+
+    it.each([
+      [400, "Title is too long"],
+      [400, "Storage region isn't valid"],
+      [429, "Request quota exceeded"],
+      [500, "Storage limit service is down"],
+    ])("leaves HTTP %i %j as no permission, with no reason", async (status, message) => {
+      const { client } = clientAnswering(answer(status, { message }));
+      expect(await client.uploadPermission("A")).toBeNull();
+    });
+  });
+
+  describe("why VdoCipher refused, in the log (UAT V-07)", () => {
+    const refusing = (client: ReturnType<typeof createVdoCipherClient>) => ({
+      "upload permission": () => client.uploadPermission("A"),
+      "a playback pass": () => client.playbackPass(VIDEO, "editor@example.com"),
+      "a delete": () => client.deleteVideo(VIDEO),
+    });
+
+    it.each([
+      [
+        "upload permission",
+        "VdoCipher didn't give upload permission (HTTP 403: Storage limit reached).",
+      ],
+      [
+        "a playback pass",
+        `VdoCipher didn't give a playback pass for video ${VIDEO} (HTTP 403: Storage limit reached).`,
+      ],
+      ["a delete", `VdoCipher didn't delete video ${VIDEO} (HTTP 403: Storage limit reached).`],
+    ] as const)("logs the status and VdoCipher's message for %s", async (job, line) => {
+      const { client, log } = clientAnswering(
+        answer(403, { message: "Storage limit reached", rawField: "raw-answer" }),
+      );
+      await refusing(client)[job]();
+      expect(log.mock.calls).toEqual([[line]]);
+    });
+
+    it.each([
+      ["a body that isn't JSON", "<html>Bad gateway</html>"],
+      ["an empty body", ""],
+      ["a null body", "null"],
+      ["no message", '{"error":"raw-answer"}'],
+      ["a message that isn't text", '{"message":{"detail":"raw-answer"}}'],
+      ["a blank message", '{"message":" \\n "}'],
+    ])("logs only the status for %s", async (_case, body) => {
+      const { client, log } = clientAnswering(new Response(body, { status: 502 }));
+      expect(await client.uploadPermission("A")).toBeNull();
+      expect(log.mock.calls).toEqual([["VdoCipher didn't give upload permission (HTTP 502)."]]);
+    });
+
+    it("cuts a 2,000-character message to 200 characters", async () => {
+      const { client, log } = clientAnswering(answer(400, { message: "x".repeat(2000) }));
+      await client.uploadPermission("A");
+      expect(log.mock.calls).toEqual([
+        [`VdoCipher didn't give upload permission (HTTP 400: ${"x".repeat(200)}).`],
+      ]);
+    });
+
+    it("takes the API secret out of the message, even where the cut would fall inside it", async () => {
+      const { client, log } = clientAnswering(
+        answer(401, { message: `Bad key ${SECRET}, sent as Apisecret ${SECRET}` }),
+      );
+      await client.uploadPermission("A");
+      expect(log.mock.calls).toEqual([
+        [
+          "VdoCipher didn't give upload permission (HTTP 401: Bad key [secret], sent as Apisecret [secret]).",
+        ],
+      ]);
+
+      const cut = clientAnswering(answer(401, { message: `${"x".repeat(180)}${SECRET}` }));
+      await cut.client.uploadPermission("A");
+      expect(cut.log).toHaveBeenCalledOnce();
+      expect(JSON.stringify(cut.log.mock.calls)).not.toContain("fake-vdo");
+    });
+
+    it("keeps the log to one line, replacing newlines and control characters", async () => {
+      const { client, log } = clientAnswering(
+        answer(400, { message: "Bad\r\ntitle\u0000\u001b[31m here\u2028now" }),
+      );
+      await client.uploadPermission("A");
+      expect(log.mock.calls).toEqual([
+        ["VdoCipher didn't give upload permission (HTTP 400: Bad title [31m here now)."],
+      ]);
+    });
+
+    it("still says no answer when VdoCipher doesn't answer in time", async () => {
+      const { client, log } = clientAnswering(new DOMException("timed out", "TimeoutError"));
+      expect(await client.uploadPermission("A")).toBeNull();
+      expect(log.mock.calls).toEqual([["VdoCipher didn't give upload permission (no answer)."]]);
     });
   });
 

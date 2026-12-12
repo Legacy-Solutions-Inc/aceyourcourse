@@ -306,9 +306,10 @@ export interface AdminService {
 
   // Courses by hand (Owners only; Phase 5, ticket 07; story 172;
   // course-ownership.core.ts): give or remove a separately sold Course from
-  // a Member's detail page. Each leaves the Member an in-app notice (no
-  // email) and a Staff Activity record. An Editor is refused each call. None
-  // touches the Catalogue, so none returns a cache tag.
+  // a Member's detail page, each with a reason. Each leaves the Member an
+  // in-app notice (no email) and a Staff Activity record with the reason. An
+  // Editor is refused each call. None touches the Catalogue, so none returns
+  // a cache tag.
 
   /**
    * "Give Course": Course Ownership of a separately sold Course with no Order

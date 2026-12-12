@@ -1,3 +1,4 @@
+import { countOf } from "@/lib/catalogue/figures";
 import { IMPORT_FILES } from "@/lib/content-import/limits";
 import type { ImportKind } from "@/lib/content-import/modes";
 import type { ImportProblem } from "@/lib/content-import/plan";
@@ -48,9 +49,6 @@ export function importContentLabel(
   return content === "new" ? `NEW ${name} · HIDDEN` : `${name} · ${content.toUpperCase()}`;
 }
 
-const plural = (count: number, one: string, many = `${one}s`) =>
-  `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
-
 /**
  * Pure: the preview's totals: the file's items (added, replaced or kept as
  * they were; the existing items Add keeps aren't the file's), in how many
@@ -67,9 +65,9 @@ export function importTotals(kind: ImportKind, { topics }: Pick<ImportPreview, "
   const created = topics.filter((topic) => topic.topicId === null).length;
   const removed = sum(({ counts }) => counts.remove);
   return [
-    `${plural(saved, one, many)} in ${plural(topics.length, "Topic")}`,
-    created > 0 ? plural(created, "new Topic") : null,
-    removed > 0 ? `${plural(removed, one, many)} removed` : null,
+    `${countOf(saved, one, many)} in ${countOf(topics.length, "Topic")}`,
+    created > 0 ? countOf(created, "new Topic") : null,
+    removed > 0 ? `${countOf(removed, one, many)} removed` : null,
   ]
     .filter((part) => part !== null)
     .join(" · ");

@@ -416,9 +416,23 @@ describe("Exam page", () => {
       expect(screen.queryByRole("list", { name: "Top sellers" })).not.toBeInTheDocument();
       expect(screen.queryByRole("link", { name: "Get the printed set" })).not.toBeInTheDocument();
       expect(screen.queryByRole("link", { name: /^See \d+ reviewer/ })).not.toBeInTheDocument();
-      expect(screen.getByText(/^No written reviews yet\./)).toBeInTheDocument();
+      expect(screen.getByText(/^No reviews yet\./)).toBeInTheDocument();
+      expect(screen.queryByText(/buyers have left star ratings/i)).not.toBeInTheDocument();
       expect(screen.queryByText("₱", { exact: false })).not.toBeInTheDocument();
     });
+  });
+
+  it("says buyers have left ratings when there are some but no written Reviews", async () => {
+    await renderPage("me", {
+      editSeed: (seed) => {
+        const me = seed.products.filter((p) => p.examCode === "ME").map((p) => p.id);
+        const gone = seed.reviews.filter((r) => me.includes(r.productId)).map((r) => r.id);
+        seed.reviews = seed.reviews.filter((r) => !gone.includes(r.id));
+        for (const faq of seed.faqs)
+          if (faq.reviewQuote && gone.includes(faq.reviewQuote.reviewId)) faq.reviewQuote = null;
+      },
+    });
+    expect(screen.getByText(/Buyers have left star ratings on Shopee/)).toBeInTheDocument();
   });
 
   it("claims no #1 when no Live Product has Shopee figures to back it", async () => {

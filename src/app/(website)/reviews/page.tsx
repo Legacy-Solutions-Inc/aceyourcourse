@@ -94,7 +94,7 @@ export default async function ReviewsPage({ searchParams }: ReviewsPageProps) {
               </p>
               <p className="flex flex-col gap-1.5 border-r-[1.5px] border-ayc-cream px-6 py-4.5">
                 <HeroFigure>{formatCount(shopStats.ratingCount)}</HeroFigure>{" "}
-                <HeroLabel>{copy.hero.ratings}</HeroLabel>
+                <HeroLabel>{copy.hero.ratings(shopStats.ratingCount)}</HeroLabel>
               </p>
               <p className="flex flex-col gap-1.5 px-6 py-4.5">
                 <HeroFigure>{shopStats.followers}</HeroFigure>{" "}

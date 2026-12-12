@@ -136,7 +136,7 @@ describe("the Topics actions", () => {
       error: {
         kind: "invalid",
         fieldErrors: {},
-        formError: "It has a deck, a quiz and a Reviewer PDF. Only an empty Topic can be deleted.",
+        formError: "It has a Reviewer PDF. Only an empty Topic can be deleted.",
       },
     });
   });

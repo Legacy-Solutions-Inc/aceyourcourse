@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { getExamByCode, getWebsiteSettings, listProducts } from "@/services/catalogue";
 
-import { testComingSoonProduct, testExam, testLiveProduct } from "../../../test/fixtures/catalogue";
+import {
+  testComingSoonProduct,
+  testComingSoonProductKeepingSale,
+  testExam,
+  testLiveProduct,
+} from "../../../test/fixtures/catalogue";
 import { breadcrumbJsonLd, organizationJsonLd, productJsonLd, serializeJsonLd } from "./json-ld";
 
 const SITE = "https://aceyourcourse.ph/";
@@ -60,6 +65,10 @@ describe("productJsonLd", () => {
 
   it("is null for a Coming Soon Product", () => {
     expect(productJsonLd(testComingSoonProduct(), exam, SITE)).toBeNull();
+  });
+
+  it("is null for a Coming Soon Product that keeps its price and Listing (UAT A-19)", () => {
+    expect(productJsonLd(testComingSoonProductKeepingSale(), exam, SITE)).toBeNull();
   });
 
   it("never has rating or review markup, for any Product in the catalogue", async () => {

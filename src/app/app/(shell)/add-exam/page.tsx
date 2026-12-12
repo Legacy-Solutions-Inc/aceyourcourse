@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Add an exam" };
  * The add form (story 85), opened from "+ Add an exam" in the exam switcher
  * and in Account: the Exams on the Website that aren't the Member's Target
  * Exams already. One they removed earlier is offered again, and comes back
- * with the date it had.
+ * with the date this form sends.
  */
 export default async function AddExamPage() {
   const { targetExams } = await requireMemberWithExam(paths.memberApp.addExam);

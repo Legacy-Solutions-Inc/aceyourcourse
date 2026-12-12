@@ -37,7 +37,7 @@ describe.each(ADMIN_ARMS)("Admin seam: card import ($name)", (arm) => {
     vi.restoreAllMocks();
   });
 
-  /** MSTC's Topics, in order: each one's name and what its deck is. */
+  /** MSTC's Topics, in order: each one’s name and what its deck is, null for one with no cards. */
   async function mstcTopics() {
     const list = await seam.listTopicsForAdmin(EDITOR, "CE", "MSTC");
     return list?.topics.map((topic) => [topic.name, topic.content.deck]);
@@ -238,9 +238,9 @@ describe.each(ADMIN_ARMS)("Admin seam: card import ($name)", (arm) => {
       expect(await mstcTopics()).toEqual([
         // Its deck was already Visible, and stays so.
         ["Simple Curves", "visible"],
-        ["Spiral Curves", "visible"],
+        ["Spiral Curves", null],
         ["Surveying", null],
-        ["Algebra", "hidden"],
+        ["Algebra", null],
         ["Highways", "hidden"],
         ["Simple Curve", "hidden"],
       ]);

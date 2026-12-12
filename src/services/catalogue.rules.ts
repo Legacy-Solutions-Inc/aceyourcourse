@@ -91,7 +91,18 @@ const comingSoonOrder = (exams: readonly Exam[]) => {
 
 // ── Products ────────────────────────────────────────────────────────────────
 
-const visible = (products: readonly Product[]) => products.filter((p) => p.showOnWebsite);
+/**
+ * Pure: a Product as the Website shows it. A Coming Soon Product keeps its
+ * price, variations, Listings and Shopee figures for when it goes Live, but
+ * isn't for sale, so the Website gets none of them (UAT A-19).
+ */
+const asShown = (p: Product): Product =>
+  p.state === "live"
+    ? p
+    : { ...p, priceFrom: null, priceTo: null, variations: [], listings: {}, shopee: null };
+
+const visible = (products: readonly Product[]) =>
+  products.filter((p) => p.showOnWebsite).map(asShown);
 const live = (products: readonly Product[]) => visible(products).filter((p) => p.state === "live");
 
 /** Pure: the codes of the Exams on the Website: those with a Product shown there, Live or Coming Soon. */
@@ -195,6 +206,29 @@ function withQuoteCredit(faq: Faq, reviews: Map<string, ReviewWithProduct>): Faq
       product: review.product,
     },
   };
+}
+
+/**
+ * The FAQ page's groups in their fixed order, each with its FAQs in order,
+ * from the FAQs shown on the FAQ page. Those that need the Member App, and
+ * the groups' app titles, only while `appLive`. Empty groups are dropped.
+ */
+export function faqGroups(shown: FaqWithQuote[], appLive: boolean): FaqGroupWithItems[] {
+  const listed = shown.filter((faq) => appLive || !faq.requiresMemberApp);
+  return FAQ_GROUPS.flatMap((group) => {
+    const { title, appTitle } = FAQ_GROUP_TITLES[group];
+    const items = listed.filter((faq) => faq.group === group).sort(ascending((faq) => faq.order));
+    if (items.length === 0) return [];
+    return [{ group, title: (appLive && appTitle) || title, items }];
+  });
+}
+
+/** The Website settings as the catalogue holds them: everything but the Member App switch. */
+export type StoredWebsiteSettings = CatalogueSeed["settings"];
+
+/** The Website settings with the Member App switch as it is now. */
+export function withMemberAppSwitch(settings: StoredWebsiteSettings): WebsiteSettings {
+  return { ...settings, memberAppLive: memberAppLive() };
 }
 
 // ── The reads ───────────────────────────────────────────────────────────────
@@ -327,25 +361,28 @@ export function catalogueReads(load: LoadCatalogue) {
     return pinned.slice(0, HOME_REVIEW_COUNT);
   }
 
-  async function listFaqs(): Promise<FaqGroupWithItems[]> {
+  /**
+   * Every FAQ shown on the FAQ page, with its quote credited, whatever the
+   * Member App switch: what the seam caches. faqGroups arranges them.
+   */
+  async function listFaqPageItems(): Promise<FaqWithQuote[]> {
     const { faqs, reviews, products } = await load(["faqs", "reviews", "products"]);
-    const appLive = memberAppLive();
     const credits = new Map(visibleReviews(reviews, products).map((review) => [review.id, review]));
-    const shown = faqs.filter((faq) => faq.showOnFaqPage && (appLive || !faq.requiresMemberApp));
-    return FAQ_GROUPS.flatMap((group) => {
-      const { title, appTitle } = FAQ_GROUP_TITLES[group];
-      const items = shown
-        .filter((faq) => faq.group === group)
-        .sort(ascending((faq) => faq.order))
-        .map((faq) => withQuoteCredit(faq, credits));
-      if (items.length === 0) return [];
-      return [{ group, title: (appLive && appTitle) || title, items }];
-    });
+    return faqs.filter((faq) => faq.showOnFaqPage).map((faq) => withQuoteCredit(faq, credits));
+  }
+
+  async function listFaqs(): Promise<FaqGroupWithItems[]> {
+    return faqGroups(await listFaqPageItems(), memberAppLive());
+  }
+
+  /** The Website settings without the Member App switch: what the seam caches. */
+  async function getStoredWebsiteSettings(): Promise<StoredWebsiteSettings> {
+    const { settings } = await load(["settings"]);
+    return settings;
   }
 
   async function getWebsiteSettings(): Promise<WebsiteSettings> {
-    const { settings } = await load(["settings"]);
-    return { ...settings, memberAppLive: memberAppLive() };
+    return withMemberAppSwitch(await getStoredWebsiteSettings());
   }
 
   return {
@@ -359,7 +396,9 @@ export function catalogueReads(load: LoadCatalogue) {
     listBestSellers,
     listReviews,
     listHomeReviews,
+    listFaqPageItems,
     listFaqs,
+    getStoredWebsiteSettings,
     getWebsiteSettings,
   };
 }

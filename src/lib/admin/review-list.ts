@@ -90,11 +90,21 @@ export function reviewMeta({ review, product }: AdminReviewRow): string {
     .toUpperCase();
 }
 
-/** Pure: "N OF 9 PINNED ON HOME", a warning above 9 (mockup 1154). */
-export function pinnedOnHomeLine(pinned: number): { text: string; over: boolean } {
+/**
+ * Pure: "N OF 9 PINNED ON HOME", a warning above 9 (mockup 1154), then "+N
+ * PINNED ON HIDDEN PRODUCTS" for the pins Home never shows, so the counter
+ * adds up to the HOME switches that are on.
+ */
+export function pinnedOnHomeLine(pinned: number, hidden = 0): { text: string; over: boolean } {
   const over = pinned > HOME_REVIEWS;
-  const text = `${pinned} OF ${HOME_REVIEWS} PINNED ON HOME`;
-  return { text: over ? `${text} · HOME SHOWS THE FIRST ${HOME_REVIEWS}` : text, over };
+  const text = [
+    `${pinned} OF ${HOME_REVIEWS} PINNED ON HOME`,
+    over ? `HOME SHOWS THE FIRST ${HOME_REVIEWS}` : null,
+    hidden > 0 ? `+${hidden} PINNED ON HIDDEN PRODUCTS` : null,
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
+  return { text, over };
 }
 
 /**

@@ -71,10 +71,12 @@ describe.each(MEMBER_ARMS)("Admin seam: a Member's Courses ($name)", (arm) => {
   const { seam, admin } = arm;
   let fake: FakePaymentsClient;
 
-  const give = (courseId: string, userId = BEA.userId, actor = OWNER) =>
-    admin.giveCourse(actor, { userId, courseId });
-  const remove = (courseId: string, userId = BEA.userId, actor = OWNER) =>
-    admin.removeCourse(actor, { userId, courseId });
+  const GIVE_REASON = "Goodwill after video issue";
+  const REMOVE_REASON = "Given by mistake";
+  const give = (courseId: string, userId = BEA.userId, actor = OWNER, reason = GIVE_REASON) =>
+    admin.giveCourse(actor, { userId, courseId, reason });
+  const remove = (courseId: string, userId = BEA.userId, actor = OWNER, reason = REMOVE_REASON) =>
+    admin.removeCourse(actor, { userId, courseId, reason });
   const refusedWith = (formError: string) => ({
     ok: false,
     error: { kind: "invalid", fieldErrors: {}, formError },
@@ -100,6 +102,13 @@ describe.each(MEMBER_ARMS)("Admin seam: a Member's Courses ($name)", (arm) => {
     if (!result.ok) throw new Error(`Refused an Owner: ${result.error.kind}`);
     return result.value;
   };
+
+  /** Each reason refused, with the message a grant gives, on the reason field. */
+  const REFUSED_REASONS = [
+    ["a blank reason", "", "ENTER A REASON · IT’S SAVED IN STAFF ACTIVITY"],
+    ["a reason of spaces", "   ", "ENTER A REASON · IT’S SAVED IN STAFF ACTIVITY"],
+    ["a reason of 501 characters", "x".repeat(501), "KEEP THE REASON TO 500 CHARACTERS"],
+  ] as const;
 
   /** Everything a refused call must leave as it was. */
   const snapshot = async () => ({
@@ -198,7 +207,7 @@ describe.each(MEMBER_ARMS)("Admin seam: a Member's Courses ($name)", (arm) => {
       ]);
     });
 
-    it("logs it in Staff Activity, with who gave it", async () => {
+    it("logs it in Staff Activity, with who gave it and why", async () => {
       await give(HPGE);
 
       expect(await latestActivity()).toMatchObject({
@@ -213,8 +222,19 @@ describe.each(MEMBER_ARMS)("Admin seam: a Member's Courses ($name)", (arm) => {
           course: "HPGE Crash Course",
           since: BOOT.toISOString(),
           targetExam: null,
+          reason: "Goodwill after video issue",
         },
       });
+    });
+
+    it.each(REFUSED_REASONS)("refuses %s, changing nothing", async (_, reason, message) => {
+      const before = await snapshot();
+
+      expect(await give(HPGE, BEA.userId, OWNER, reason)).toEqual({
+        ok: false,
+        error: { kind: "invalid", fieldErrors: { reason: [message] } },
+      });
+      expect(await snapshot()).toEqual(before);
     });
 
     it("lists the Course on her page in the Admin, with its source", async () => {
@@ -292,7 +312,7 @@ describe.each(MEMBER_ARMS)("Admin seam: a Member's Courses ($name)", (arm) => {
       ]);
     });
 
-    it("logs it in Staff Activity, with when it was given", async () => {
+    it("logs it in Staff Activity, with when it was given and why it went", async () => {
       await give(HPGE);
       await remove(HPGE);
 
@@ -306,8 +326,19 @@ describe.each(MEMBER_ARMS)("Admin seam: a Member's Courses ($name)", (arm) => {
           course: "HPGE Crash Course",
           since: BOOT.toISOString(),
         },
-        after: null,
+        after: { reason: "Given by mistake" },
       });
+    });
+
+    it.each(REFUSED_REASONS)("refuses %s, changing nothing", async (_, reason, message) => {
+      await give(HPGE);
+      const before = await snapshot();
+
+      expect(await remove(HPGE, BEA.userId, OWNER, reason)).toEqual({
+        ok: false,
+        error: { kind: "invalid", fieldErrors: { reason: [message] } },
+      });
+      expect(await snapshot()).toEqual(before);
     });
 
     it("refuses a paid Course: only a full refund in PayMongo removes it", async () => {

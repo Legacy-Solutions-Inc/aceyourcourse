@@ -551,36 +551,52 @@ describe("validateCatalogueSeed: Products", () => {
     expect(errorsFor(seed)).toEqual([expect.stringMatching(/^products\.0\.photos\.0\.alt: /)]);
   });
 
-  it("rejects a Coming Soon Product with a price", () => {
+  // Coming Soon only hides the sale fields on the Website; it keeps them for
+  // when the Product goes Live (changed 2026-12-11, UAT A-19).
+  it("accepts a Coming Soon Product that keeps its price, variations, Listing and Shopee figures", () => {
     const seed = validSeed();
-    comingSoon(seed).priceFrom = 69900;
-    expect(errorsFor(seed)).toEqual([
-      expect.stringMatching(/^products\.1\.priceFrom: .*Coming Soon/i),
-    ]);
+    Object.assign(comingSoon(seed), {
+      priceFrom: 69900,
+      priceTo: 79900,
+      variations: [{ name: "ME NOTEBOOK: A5", price: 69900 }],
+      listings: { shopee: "https://shopee.ph/ME-Notebook-i.1.2" },
+      shopee: { rating: 4.5, ratingCount: 12, unitsSold: 30, asOf: "2026-10-29" },
+    });
+    expect(validateCatalogueSeed(seed).success).toBe(true);
   });
 
-  it("rejects a Coming Soon Product with a price range end", () => {
+  it("accepts a Coming Soon Product with a price range end but no price yet", () => {
     const seed = validSeed();
     comingSoon(seed).priceTo = 69900;
+    expect(validateCatalogueSeed(seed).success).toBe(true);
+  });
+
+  it("rejects a Coming Soon Product whose kept price is 0", () => {
+    const seed = validSeed();
+    comingSoon(seed).priceFrom = 0;
+    expect(errorsFor(seed)).toEqual([expect.stringMatching(/^products\.1\.priceFrom: /)]);
+  });
+
+  it("rejects a Coming Soon Product whose kept price range ends below where it starts", () => {
+    const seed = validSeed();
+    Object.assign(comingSoon(seed), { priceFrom: 69900, priceTo: 30000 });
     expect(errorsFor(seed)).toEqual([expect.stringMatching(/^products\.1\.priceTo: /)]);
   });
 
-  it("rejects a Coming Soon Product with variations", () => {
+  it("rejects a Coming Soon variation priced at 0", () => {
     const seed = validSeed();
-    comingSoon(seed).variations = [{ name: "ME NOTEBOOK: A5", price: 69900 }];
-    expect(errorsFor(seed)).toEqual([expect.stringMatching(/^products\.1\.variations: /)]);
+    comingSoon(seed).variations = [{ name: "ME NOTEBOOK: A5", price: 0 }];
+    expect(errorsFor(seed)).toEqual([
+      expect.stringMatching(/^products\.1\.variations\.0\.price: /),
+    ]);
   });
 
-  it("rejects a Coming Soon Product with a Listing", () => {
+  it("rejects a Coming Soon Listing on the wrong Marketplace's host", () => {
     const seed = validSeed();
-    comingSoon(seed).listings = { shopee: "https://shopee.ph/ME-Notebook-i.1.2" };
-    expect(errorsFor(seed)).toEqual([expect.stringMatching(/^products\.1\.listings: /)]);
-  });
-
-  it("rejects a Coming Soon Product with Shopee figures", () => {
-    const seed = validSeed();
-    comingSoon(seed).shopee = { rating: 0, ratingCount: 0, unitsSold: 0, asOf: "2026-10-29" };
-    expect(errorsFor(seed)).toEqual([expect.stringMatching(/^products\.1\.shopee: /)]);
+    comingSoon(seed).listings = { lazada: "https://shopee.ph/ME-Notebook-i.1.2" };
+    expect(errorsFor(seed)).toEqual([
+      expect.stringMatching(/^products\.1\.listings\.lazada: .*lazada\.com\.ph/i),
+    ]);
   });
 
   it("rejects a Lazada Listing on a shopee.ph host", () => {

@@ -437,11 +437,13 @@ export const endAccessInputSchema = z.object({
 
 /**
  * "Give Course" and "Remove Course" (Phase 5, ticket 07): the Member and the
- * Course, any text, so an id that isn't one answers not-found or a refusal.
+ * Course, any text, so an id that isn't one answers not-found or a refusal,
+ * and why.
  */
 export const courseOwnershipInputSchema = z.object({
   userId: passMemberId,
   courseId: z.string().max(100),
+  reason: reasonSchema,
 });
 
 export type CourseOwnershipInput = z.input<typeof courseOwnershipInputSchema>;
@@ -538,6 +540,8 @@ const LISTING_MARKETPLACES = [
 
 const NAME_AND_PRICE = "ADD A NAME AND PRICE TO SAVE";
 const NAME_ONLY = "ADD A NAME TO SAVE";
+// The editor hides the sale fields while Coming Soon is on, so their marks can't be seen.
+const HIDDEN_FIELDS = "TURN COMING SOON OFF TO FIX THE FIELDS IT HIDES";
 const SHOPEE_FIGURES = "Fill in all three Shopee figures, or none.";
 
 const formText = (max: number) =>
@@ -592,8 +596,11 @@ const centavosOf = (text: string) => {
 
 /** Every rule on the typed values, each on its own field, plus the form's message. */
 function checkProductForm(form: ProductForm, ctx: z.RefinementCtx) {
-  const issue = (path: (string | number)[], message: string) =>
+  let issues = 0;
+  const issue = (path: (string | number)[], message: string) => {
+    issues += 1;
     ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
+  };
 
   /** A price field's centavos, after adding its message if it isn't a price. */
   const price = (path: (string | number)[], text: string) => {
@@ -619,16 +626,16 @@ function checkProductForm(form: ProductForm, ctx: z.RefinementCtx) {
     if (line.length > 120) issue(["madeFor"], `KEEP LINE ${index + 1} TO 120 CHARACTERS`);
   });
 
-  // Coming Soon: nothing that implies a sale is saved, so none of it is checked.
-  if (form.comingSoon) {
-    if (blank(form.title)) issue([], NAME_ONLY);
-    return;
-  }
-
+  // Coming Soon keeps the sale fields for when the Product goes Live (UAT A-19),
+  // so they're checked as for a Live one, except that the price is optional.
+  if (form.comingSoon && blank(form.title)) issue([], NAME_ONLY);
+  const issuesBeforeSale = issues;
   const from = price(["priceFrom"], form.priceFrom);
-  if (from === null) issue(["priceFrom"], "ADD A PRICE");
-  else if (from === 0) issue(["priceFrom"], "ENTER A PRICE ABOVE ₱0");
-  if (blank(form.title) || from === null) issue([], NAME_AND_PRICE);
+  if (!form.comingSoon) {
+    if (from === null) issue(["priceFrom"], "ADD A PRICE");
+    if (blank(form.title) || from === null) issue([], NAME_AND_PRICE);
+  }
+  if (from === 0) issue(["priceFrom"], "ENTER A PRICE ABOVE ₱0");
 
   const to = price(["priceTo"], form.priceTo);
   if (typeof to === "number" && typeof from === "number" && to < from) {
@@ -675,6 +682,8 @@ function checkProductForm(form: ProductForm, ctx: z.RefinementCtx) {
       isMarketplaceUrl(link, marketplace);
     if (!valid) issue(["listings", marketplace], MARKETPLACE_LINK[marketplace]);
   });
+
+  if (form.comingSoon && issues > issuesBeforeSale) issue([], HIDDEN_FIELDS);
 }
 
 /** Pure: "Made for · one per line" as its lines, trimmed, blank ones dropped. */
@@ -685,17 +694,18 @@ function madeForLines(text: string): string[] {
     .filter(Boolean);
 }
 
-/** Pure: a checked form as the Product's fields. A Coming Soon Product drops its sale fields. */
+/**
+ * Pure: a checked form as the Product's fields. A Coming Soon Product keeps its
+ * sale fields too: the Website only hides them (UAT A-19).
+ */
 function toProductInput(form: ProductForm) {
   const comingSoon = form.comingSoon;
   const figures = form.shopee;
-  const hasFigures = !comingSoon && !blank(figures.rating);
+  const hasFigures = !blank(figures.rating);
   const listings: Partial<Record<Marketplace, string>> = {};
-  if (!comingSoon) {
-    for (const marketplace of LISTING_MARKETPLACES) {
-      const link = typedLink(form.listings[marketplace]);
-      if (typeof link === "string") listings[marketplace] = link;
-    }
+  for (const marketplace of LISTING_MARKETPLACES) {
+    const link = typedLink(form.listings[marketplace]);
+    if (typeof link === "string") listings[marketplace] = link;
   }
   const lines = madeForLines(form.madeFor);
   return {
@@ -710,14 +720,12 @@ function toProductInput(form: ProductForm) {
     photos: [...new Set(form.photos.map((photo) => photo.trim()).filter(Boolean))],
     state: comingSoon ? ("coming-soon" as const) : ("live" as const),
     deal: form.deal,
-    priceFrom: comingSoon ? null : centavosOf(form.priceFrom),
-    priceTo: comingSoon ? null : centavosOf(form.priceTo),
-    variations: comingSoon
-      ? []
-      : form.variations.map((variation) => ({
-          name: variation.name.trim(),
-          price: centavosOf(variation.price) ?? 0,
-        })),
+    priceFrom: centavosOf(form.priceFrom),
+    priceTo: centavosOf(form.priceTo),
+    variations: form.variations.map((variation) => ({
+      name: variation.name.trim(),
+      price: centavosOf(variation.price) ?? 0,
+    })),
     shopee: hasFigures
       ? {
           rating: Number(typedNumber(figures.rating)),
@@ -1765,7 +1773,8 @@ export const alreadyATopic = (name: string, subject: string) =>
 
 /**
  * Pure: why the Topic can't be deleted, or null when it can: while it has a
- * deck, quiz or Reviewer PDF, Hidden and Draft ones too.
+ * deck with a card, a quiz with a question still in it, or a Reviewer PDF,
+ * Hidden and Draft ones too.
  */
 export function topicDeleteBlocker({ deck, quiz, reviewerPdf }: TopicContent): string | null {
   const held = andList([

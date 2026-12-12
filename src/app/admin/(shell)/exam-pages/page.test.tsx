@@ -8,6 +8,9 @@ import { withUnusedExam } from "../../../../../test/admin-inputs";
 import { editSampleCatalogue } from "../../../../../test/catalogue-seed";
 import ExamPagesPage from "./page";
 
+// The production site URL, set before the environment is read at import.
+vi.hoisted(() => vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://www.aceyourcourse.com"));
+
 // Pages & promo, rendered from the sample data with its page, Exam or Site
 // page, and section read from the URL. The cookie jar and the router are the framework
 // boundary, so they are replaced.
@@ -163,7 +166,7 @@ describe("Pages & promo", () => {
   it("opens Search & AI visibility with the address, the generated text as placeholders, and the counters", async () => {
     await renderPage({ exam: "ce", section: "seo" });
     expect(within(editor()).getByText("SEARCH & AI VISIBILITY · EXAM PAGES · CE")).toBeVisible();
-    expect(within(editor()).getAllByText("aceyourcourse.ph/exams/ce")).toHaveLength(2);
+    expect(within(editor()).getAllByText("www.aceyourcourse.com/exams/ce")).toHaveLength(2);
     const title = within(editor()).getByLabelText("PAGE TITLE");
     expect(title).toHaveValue("");
     expect(title).toHaveAttribute("placeholder", "CELE Reviewer · Civil Engineering");
@@ -234,7 +237,7 @@ describe("Pages & promo", () => {
         within(siteEditor()).getByText("SEARCH & AI VISIBILITY · SITE PAGES · HOME"),
       ).toBeVisible();
       // Home's address is the site root, in the field and in the preview.
-      expect(within(siteEditor()).getAllByText("aceyourcourse.ph/")).toHaveLength(2);
+      expect(within(siteEditor()).getAllByText("www.aceyourcourse.com")).toHaveLength(2);
     });
 
     it("opens ABOUT's search settings with today's text as the placeholders, the counters and the share image", async () => {

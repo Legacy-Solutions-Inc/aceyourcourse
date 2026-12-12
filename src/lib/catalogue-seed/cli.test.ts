@@ -84,14 +84,14 @@ describe("catalogue:seed command: refusals", () => {
 
   it("refuses an invalid seed with its problems, before connecting", async () => {
     const seed = structuredClone(CATALOGUE_SEED);
-    const soon = seed.products.find((p) => p.state === "coming-soon");
-    if (!soon) throw new Error("the seed has no Coming Soon Product");
-    soon.priceFrom = 50000;
+    const live = seed.products.find((p) => p.state === "live");
+    if (!live) throw new Error("the seed has no Live Product");
+    live.priceFrom = null;
 
     const result = await run({ databaseUrl: LOCAL_NOBODY, seed });
     expect(result.code).toBe(1);
     expect(result.err).toMatch(/^The seed has 1 problem\(s\)\. Nothing was written\./);
-    expect(result.err).toMatch(/priceFrom: a Coming Soon Product has no price/);
+    expect(result.err).toMatch(/priceFrom: a Live Product needs a price above 0/);
     // Port 1 refuses every connection: had it connected, the error would say so.
     expect(result.err).not.toMatch(/Couldn't reach/);
   });

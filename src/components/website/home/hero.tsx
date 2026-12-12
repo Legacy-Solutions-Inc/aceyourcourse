@@ -4,7 +4,7 @@ import { HeroVideo } from "@/components/website/home/hero-video";
 import { HOME_SECTION_IDS } from "@/components/website/home/section-ids";
 import { TryACard } from "@/components/website/home/try-a-card";
 import { homeCopy, type TryCard } from "@/content/home";
-import { formatCount, formatRating } from "@/lib/catalogue/figures";
+import { formatRating } from "@/lib/catalogue/figures";
 import { formatAsOf } from "@/lib/manila-time";
 import { cn } from "@/lib/utils";
 import { paths } from "@/paths";
@@ -92,7 +92,7 @@ export function Hero({ shopStats, cards, memberAppLive }: HeroProps) {
                 >
                   ★★★★★
                 </span>
-                {copy.ratings(formatRating(shopStats.rating), formatCount(shopStats.ratingCount))}
+                {copy.ratings(formatRating(shopStats.rating), shopStats.ratingCount)}
               </span>
               <span aria-hidden="true">·</span>
               <span>{copy.ipophil}</span>

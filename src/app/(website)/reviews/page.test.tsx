@@ -1,7 +1,10 @@
 import { render, screen, within } from "@testing-library/react";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { REVIEW_SORTS } from "@/lib/catalogue/review-filters";
+import { resetSampleStore } from "@/services/mock/sample-store";
+
+import { editSampleCatalogue } from "../../../../test/catalogue-seed";
 
 // The Reviews page rendered from the real seed: 16 written Reviews of 8 Live
 // Products across 5 Exams, 15 of them 5★ and one 3★ (the MedTech notebook),
@@ -68,6 +71,11 @@ function spokenText(element: Element) {
 const productChip = () => screen.queryByRole("button", { name: /, remove this filter$/ });
 
 describe("Reviews page", () => {
+  // Every test starts from the seed, whatever the one before it edited.
+  afterEach(() => {
+    resetSampleStore();
+  });
+
   it("is titled and described, with /reviews as the canonical URL", async () => {
     const metadata = await page.generateMetadata();
     expect(metadata.title).toBe("Reviews from board passers");
@@ -91,6 +99,29 @@ describe("Reviews page", () => {
       expect.arrayContaining(["4.8 shop rating on Shopee", "874 ratings", "3.7K followers"]),
     );
     expect(screen.getByText("Shopee figures as of Oct 2026")).toBeVisible();
+  });
+
+  it.each([
+    [0, "0 ratings"],
+    [1, "1 rating"],
+  ])("words the shop's count of %d", async (ratingCount, label) => {
+    editSampleCatalogue((seed) => {
+      seed.settings.shopStats.ratingCount = ratingCount;
+    });
+    await renderPage();
+    expect(screen.getAllByRole("paragraph").map(spokenText)).toContain(label);
+  });
+
+  it.each([
+    [0, "0 of 0 written reviews"],
+    [1, "1 of 1 written review"],
+  ])("words the wall's count with %d written", async (written, label) => {
+    editSampleCatalogue((seed) => {
+      seed.reviews = seed.reviews.slice(0, written);
+      for (const faq of seed.faqs) faq.reviewQuote = null;
+    });
+    await renderPage();
+    expect(within(wall()).getAllByText(label)[0]).toBeInTheDocument();
   });
 
   it("rates every Live Product with figures, best selling first, and never Coming Soon", async () => {

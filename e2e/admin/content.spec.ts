@@ -6,8 +6,8 @@ import { resetSampleData, signInAs } from "./helpers";
 // Member App content → a Subject's Topics (Phase 3, ticket 05; story 133n):
 // an Editor adds, renames, reorders and deletes an empty Topic, and a Topic
 // with content can't be deleted. The sample data's CE MSTC Topics are Simple
-// Curves (a deck, quiz and Reviewer PDF), Spiral Curves, Surveying (empty)
-// and Algebra (a Hidden deck).
+// Curves (a Reviewer PDF, and a deck and quiz with nothing in them), Spiral
+// Curves, Surveying (empty) and Algebra (a Hidden deck with no cards).
 
 // Sign-in redirects and first visits wait for a dev server compiling routes.
 const expect = baseExpect.configure({ timeout: 15_000 });
@@ -46,7 +46,7 @@ test.describe("an Editor", () => {
       "Algebra",
     ]);
     await expect(row(page, "Simple Curves")).toContainText(
-      "It has a deck, a quiz and a Reviewer PDF. Only an empty Topic can be deleted.",
+      "It has a Reviewer PDF. Only an empty Topic can be deleted.",
     );
     await expect(row(page, "Simple Curves").getByRole("button", { name: /^Delete/ })).toHaveCount(
       0,

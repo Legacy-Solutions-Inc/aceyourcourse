@@ -1,6 +1,8 @@
 import type {
   PlaybackPass,
   UploadPermission,
+  UploadRefusal,
+  UploadRefusalReason,
   VideoService,
   VideoStatus,
 } from "@/services/video.types";
@@ -27,8 +29,8 @@ export interface FakeVideoService extends VideoService {
   finish(videoId: string, seconds?: number): void;
   /** Makes a video fail. */
   fail(videoId: string): void;
-  /** Refuses every upload permission from now on. */
-  refusePermissions(): void;
+  /** Refuses every upload permission from now on, for this reason if one is told. */
+  refusePermissions(reason?: UploadRefusalReason): void;
   /** Fails every delete from now on. */
   failDeletes(): void;
 }
@@ -60,6 +62,7 @@ export function createFakeVideoService({
   const made = new Map<string, number>();
   const settled = new Map<string, VideoStatus>();
   let refusing = false;
+  let refusal: UploadRefusal | null = null;
   let failingDeletes = false;
   return {
     kind: "fake",
@@ -73,14 +76,15 @@ export function createFakeVideoService({
     fail(videoId) {
       settled.set(videoId, { status: "failed" });
     },
-    refusePermissions() {
+    refusePermissions(reason) {
       refusing = true;
+      refusal = reason ? { refused: reason } : null;
     },
     failDeletes() {
       failingDeletes = true;
     },
-    async uploadPermission(title): Promise<UploadPermission | null> {
-      if (refusing) return null;
+    async uploadPermission(title): Promise<UploadPermission | UploadRefusal | null> {
+      if (refusing) return refusal;
       permissions.push(title);
       const videoId = `fake-video-${crypto.randomUUID()}`;
       made.set(videoId, now());

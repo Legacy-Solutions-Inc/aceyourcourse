@@ -1,28 +1,35 @@
 import { describe, expect, it } from "vitest";
 
-import { createFakeVideoService, sampleVideoToken } from "./video.fake";
+import { createFakeVideoService, type FakeVideoService, sampleVideoToken } from "./video.fake";
 
 // The video fake (Phase 5, ticket 02): sample mode's and the tests' video
 // service. Permission always succeeds with a local target, a video reads
 // "processing" for a few seconds and then ready with a made-up length,
 // deletes are recorded, and a playback pass is a sample player's token.
 
+/** The permission the fake gives for a title; throws when it refuses. */
+async function permitted(fake: FakeVideoService, title: string) {
+  const permission = await fake.uploadPermission(title);
+  if (!permission || "refused" in permission) throw new Error("No permission");
+  return permission;
+}
+
 describe("the video fake", () => {
   it("gives upload permission with a new video id and no upload host", async () => {
     const fake = createFakeVideoService();
-    const first = await fake.uploadPermission("Beams in flexure");
-    const second = await fake.uploadPermission("Beams in flexure");
+    const first = await permitted(fake, "Beams in flexure");
+    const second = await permitted(fake, "Beams in flexure");
     expect(first).toMatchObject({ target: { kind: "fake" } });
-    expect(first?.videoId).toMatch(/^fake-video-/);
-    expect(second?.videoId).not.toBe(first?.videoId);
+    expect(first.videoId).toMatch(/^fake-video-/);
+    expect(second.videoId).not.toBe(first.videoId);
     expect(fake.permissions).toEqual(["Beams in flexure", "Beams in flexure"]);
   });
 
   it("reads processing for a few seconds, then ready with a made-up length", async () => {
     let now = 1_000_000;
     const fake = createFakeVideoService({ processingMs: 4000, now: () => now });
-    const permission = await fake.uploadPermission("Shear");
-    const id = permission?.videoId ?? "";
+    const permission = await permitted(fake, "Shear");
+    const id = permission.videoId;
     expect(await fake.videoStatus(id)).toEqual({ status: "processing" });
     now += 3999;
     expect(await fake.videoStatus(id)).toEqual({ status: "processing" });
@@ -38,8 +45,8 @@ describe("the video fake", () => {
 
   it("finishes or fails a video when told, and doesn't know a video it never made", async () => {
     const fake = createFakeVideoService({ processingMs: Number.POSITIVE_INFINITY });
-    const a = (await fake.uploadPermission("A"))?.videoId ?? "";
-    const b = (await fake.uploadPermission("B"))?.videoId ?? "";
+    const a = (await permitted(fake, "A")).videoId;
+    const b = (await permitted(fake, "B")).videoId;
     fake.finish(a, 754);
     fake.fail(b);
     expect(await fake.videoStatus(a)).toEqual({ status: "ready", seconds: 754 });
@@ -60,6 +67,8 @@ describe("the video fake", () => {
     const fake = createFakeVideoService();
     fake.refusePermissions();
     expect(await fake.uploadPermission("A")).toBeNull();
+    fake.refusePermissions("quota");
+    expect(await fake.uploadPermission("A")).toEqual({ refused: "quota" });
   });
 
   it("gives a sample player's token as the playback pass, keeping the watermark asked for", async () => {

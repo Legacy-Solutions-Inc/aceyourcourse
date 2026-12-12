@@ -80,6 +80,21 @@ export function testComingSoonProduct(overrides: Partial<Product> = {}): Product
   });
 }
 
+/**
+ * A Coming Soon Product that keeps the price, variations, Listing and Shopee
+ * figures it had while Live (UAT A-19): none of them may show on the Website.
+ */
+export function testComingSoonProductKeepingSale(overrides: Partial<Product> = {}): Product {
+  return testComingSoonProduct({
+    priceFrom: 60000,
+    priceTo: 155000,
+    variations: [{ name: "SOLVING NOTEBOOK: A5", price: 60000 }],
+    listings: { shopee: "https://shopee.ph/CE-Solving-Notebook-i.1276620555.1" },
+    shopee: { rating: 4.9, ratingCount: 300, unitsSold: 900, asOf: "2026-10-29" },
+    ...overrides,
+  });
+}
+
 export function testReview(overrides: Partial<ReviewWithProduct> = {}): ReviewWithProduct {
   return {
     id: "rev-test-1",

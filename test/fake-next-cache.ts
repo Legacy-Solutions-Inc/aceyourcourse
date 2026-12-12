@@ -43,6 +43,11 @@ export function cachedTags(): (readonly string[])[] {
   return [...entries.values()].map((entry) => entry.tags);
 }
 
+/** What each cached entry holds, in the order they were cached. */
+export function cachedValues(): unknown[] {
+  return [...entries.values()].map((entry) => entry.value);
+}
+
 /** Empties the fake cache. */
 export function clearFakeCache(): void {
   entries.clear();

@@ -16,8 +16,10 @@ import {
   accessPassGrantToRow,
   accessPassToRow,
   cardFromRow,
+  cardToRow,
   contentFromRows,
   questionFromRow,
+  questionToRow,
 } from "@/services/content.rows";
 import { databaseArm as memberDatabaseArm } from "@/services/member.db";
 import { orderFromRow, orderRefundFromRow, orderToRow } from "@/services/orders.rows";
@@ -49,7 +51,7 @@ import {
   uploadSampleImport,
 } from "./import-files";
 import { loadTestCatalogue } from "./catalogue-database";
-import { newContent } from "./content-inputs";
+import { newCard, newContent, newQuestion } from "./content-inputs";
 import { imageBytes } from "./image-bytes";
 import { SHARE_IMAGE_OWNERS, uploadSamplePhoto } from "./sample-photo";
 import {
@@ -175,11 +177,17 @@ export const DATABASE_ARM: AdminArm = {
     const { id, visibility, status, freePreview } = newContent(topicId);
     if (kind === "deck") {
       await getDb().insert(schema.decks).values({ id, topicId, visibility, freePreview });
+      await getDb()
+        .insert(schema.cards)
+        .values(cardToRow(newCard(id)));
     }
     if (kind === "quiz") {
       await getDb()
         .insert(schema.quizzes)
         .values({ id, topicId, visibility, freePreview, ...DEFAULT_QUIZ_SETTINGS });
+      await getDb()
+        .insert(schema.questions)
+        .values(questionToRow(newQuestion(id)));
     }
     if (kind === "reviewer-pdf") {
       await getDb().insert(schema.reviewerPdfs).values({ id, topicId, status, freePreview });

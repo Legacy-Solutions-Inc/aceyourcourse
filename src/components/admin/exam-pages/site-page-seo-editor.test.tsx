@@ -44,7 +44,7 @@ const OPENED_AT = "2026-11-05T03:42:00.000Z";
 const STAMP = { savedAt: OPENED_AT, savedBy: null };
 const SAVED_AT = { savedAt: "2026-11-05T03:43:00.000Z", savedBy: "AYC Content Team" };
 const DEFAULTS = {
-  address: "aceyourcourse.ph/faq",
+  address: "www.aceyourcourse.com/faq",
   title: "FAQ · shipping, paper, coverage",
   description: "Answers to the questions reviewees always ask.",
 };
@@ -107,7 +107,7 @@ beforeEach(() => {
 describe("a Site page's Search & AI visibility", () => {
   it("shows the address, today's text as the placeholders, and previews it", () => {
     renderEditor();
-    expect(within(form()).getAllByText("aceyourcourse.ph/faq")).toHaveLength(2);
+    expect(within(form()).getAllByText("www.aceyourcourse.com/faq")).toHaveLength(2);
     expect(within(form()).getByLabelText("PAGE TITLE")).toHaveAttribute(
       "placeholder",
       DEFAULTS.title,

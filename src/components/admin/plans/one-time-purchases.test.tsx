@@ -1,10 +1,11 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminActionState } from "@/lib/admin/action";
 import type { OneTimePurchase } from "@/services/admin.types";
 
+import { endHangingRouterCalls, hangingRouterCall } from "../../../../test/hanging-router";
 import { OneTimePurchases, type OneTimePurchaseActions } from "./one-time-purchases";
 
 // Plans & prices → One-time purchases (Phase 5, ticket 06; BUILD-MAP §3.8):
@@ -47,9 +48,10 @@ function actionsWith(overrides: Partial<OneTimePurchaseActions> = {}) {
 }
 
 beforeEach(() => {
-  refresh.mockClear();
+  refresh.mockReset();
   toast.mockClear();
 });
+afterEach(endHangingRouterCalls);
 
 describe("OneTimePurchases", () => {
   it("lists each separately sold Course with its price and On sale, marking one not on sale", () => {
@@ -77,7 +79,10 @@ describe("OneTimePurchases", () => {
     expect(screen.getByText("HPGE Crash Course")).toBeVisible();
   });
 
-  it("saves a price as typed, then refreshes", async () => {
+  // The price save clears the courses tag, so its answer carries the fresh
+  // list: no refresh after it, which kept "Saving…" on until it ended (UAT).
+  it("saves a price as typed, and comes back at once with no refresh after", async () => {
+    refresh.mockImplementation(hangingRouterCall);
     const user = userEvent.setup();
     const actions = actionsWith({
       setPrice: vi.fn(async () => saved({ ...HPGE, priceCentavos: 129_900 })),
@@ -93,7 +98,8 @@ describe("OneTimePurchases", () => {
     );
     expect(toast).toHaveBeenCalledWith("✓ HPGE CRASH COURSE · ₱1,299");
     expect(screen.getByRole("textbox", { name: "Price: HPGE Crash Course" })).toHaveValue("1299");
-    expect(refresh).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Save price" })).toBeEnabled();
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("says why the server refused a price", async () => {
@@ -110,6 +116,7 @@ describe("OneTimePurchases", () => {
     await user.click(screen.getByRole("button", { name: "Save price" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent("ENTER A WHOLE PESO AMOUNT");
+    expect(screen.getByRole("button", { name: "Save price" })).toBeEnabled();
     expect(refresh).not.toHaveBeenCalled();
   });
 
