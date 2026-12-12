@@ -150,8 +150,8 @@ function YourExamRow({ exam, today, only, changeDateAction, removeAction }: Your
               Remove {exam.code} from your exams?
             </DialogTitle>
             <DialogDescription className="text-[15px] leading-normal text-foreground">
-              {exam.name} leaves your exam switcher and Home. Your progress and exam date are kept,
-              and adding it back restores them.
+              {exam.name} leaves your exam switcher and Home. Your progress is kept, and adding it
+              back restores it.
             </DialogDescription>
             {removeState.error ? (
               <p role="alert" className="text-sm font-semibold text-destructive">

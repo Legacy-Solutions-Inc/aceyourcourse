@@ -320,6 +320,15 @@ describe.each(MEMBER_ARMS)("Member seam: Target Exams ($name)", (arm) => {
       await seam.addTargetExam(BEA.userId, { examCode: "EE", examDate: "2027-09-01" });
     });
 
+    /** Starts again with CE following the Official Exam Date and ME, then removes CE. */
+    async function followCeOfficialThenRemoveIt() {
+      await arm.reset(withExamDates);
+      await seam.getOrCreateMember(BEA);
+      await seam.addTargetExam(BEA.userId, { examCode: "CE", examDate: null });
+      await seam.addTargetExam(BEA.userId, { examCode: "ME", examDate: "2027-02-08" });
+      await seam.removeTargetExam(BEA.userId, "CE");
+    }
+
     it("takes the Target Exam off the Member's list", async () => {
       expect(await seam.removeTargetExam(BEA.userId, "me")).toMatchObject({
         ok: true,
@@ -360,7 +369,7 @@ describe.each(MEMBER_ARMS)("Member seam: Target Exams ($name)", (arm) => {
       expect(await seam.setExamDate(BEA.userId, "ME", "2027-05-05")).toEqual(refused("not-yours"));
     });
 
-    it("restores a removed one when it's added again, with its own date and its place, selected", async () => {
+    it("restores a removed one when it's added again, with the date sent and its place, selected", async () => {
       await seam.selectTargetExam(BEA.userId, "CE");
       await seam.removeTargetExam(BEA.userId, "ME");
       later(180_000);
@@ -378,7 +387,7 @@ describe.each(MEMBER_ARMS)("Member seam: Target Exams ($name)", (arm) => {
             examCode: "ME",
             board: "MELE",
             name: "Mechanical Engineering",
-            examDate: "2027-02-08",
+            examDate: "2027-12-12",
             dateSetBy: "member",
             selected: true,
             addedAt: new Date(BOOT.getTime() + 60_000).toISOString(),
@@ -388,21 +397,97 @@ describe.each(MEMBER_ARMS)("Member seam: Target Exams ($name)", (arm) => {
       expect(await codes(BEA.userId)).toEqual(["CE", "ME", "EE"]);
     });
 
-    it("restores one that followed the Official Exam Date still following it", async () => {
-      // Start again, with CE following the Official Exam Date this time.
-      await arm.reset(withExamDates);
-      await seam.getOrCreateMember(BEA);
-      await seam.addTargetExam(BEA.userId, { examCode: "CE", examDate: null });
-      await seam.addTargetExam(BEA.userId, { examCode: "ME", examDate: "2027-02-08" });
+    it("follows the Official Exam Date when one that had its own date is added back with it", async () => {
       await seam.removeTargetExam(BEA.userId, "CE");
+
+      expect(
+        await seam.addTargetExam(BEA.userId, { examCode: "CE", examDate: CE_OFFICIAL }),
+      ).toMatchObject({
+        ok: true,
+        value: { restored: true, targetExam: { examDate: CE_OFFICIAL, dateSetBy: "official" } },
+      });
+
+      // It isn't kept as the Member's own: it moves when Staff change the date.
       await staffSetOfficialDate("CE", "2027-04-24");
+      expect((await seam.listTargetExams(BEA.userId))[0]).toMatchObject({
+        examCode: "CE",
+        examDate: "2027-04-24",
+        dateSetBy: "official",
+      });
+    });
+
+    it("takes the date sent for one that followed the Official Exam Date", async () => {
+      await followCeOfficialThenRemoveIt();
 
       expect(
         await seam.addTargetExam(BEA.userId, { examCode: "CE", examDate: "2027-12-12" }),
       ).toMatchObject({
         ok: true,
+        value: { restored: true, targetExam: { examDate: "2027-12-12", dateSetBy: "member" } },
+      });
+    });
+
+    it.each([null, "", "   "])(
+      "restores one with the date it had when no date is sent (%j)",
+      async (examDate) => {
+        await seam.removeTargetExam(BEA.userId, "CE");
+
+        expect(await seam.addTargetExam(BEA.userId, { examCode: "CE", examDate })).toMatchObject({
+          ok: true,
+          value: { restored: true, targetExam: { examDate: "2027-04-18", dateSetBy: "member" } },
+        });
+      },
+    );
+
+    it("restores one that followed the Official Exam Date still following it when no date is sent", async () => {
+      await followCeOfficialThenRemoveIt();
+      await staffSetOfficialDate("CE", "2027-04-24");
+
+      expect(
+        await seam.addTargetExam(BEA.userId, { examCode: "CE", examDate: null }),
+      ).toMatchObject({
+        ok: true,
         value: { restored: true, targetExam: { examDate: "2027-04-24", dateSetBy: "official" } },
       });
+    });
+
+    it("needs a date to add back one that has none left, and leaves it removed", async () => {
+      await followCeOfficialThenRemoveIt();
+      await staffSetOfficialDate("CE", "");
+
+      expect(await seam.addTargetExam(BEA.userId, { examCode: "CE", examDate: null })).toEqual(
+        refused("date-required"),
+      );
+      expect(await codes(BEA.userId)).toEqual(["ME"]);
+    });
+
+    it.each([
+      ["yesterday in Manila", "2026-11-16", "date-in-past"],
+      ["a date that isn't on the calendar", "2027-02-30", "invalid-date"],
+      ["something that isn't a date", "next year", "invalid-date"],
+    ])("refuses to add one back with %s, and changes nothing", async (_label, examDate, kind) => {
+      await seam.removeTargetExam(BEA.userId, "CE");
+      const before = await seam.listTargetExams(BEA.userId);
+
+      expect(await seam.addTargetExam(BEA.userId, { examCode: "CE", examDate })).toEqual(
+        refused(kind),
+      );
+
+      expect(await seam.listTargetExams(BEA.userId)).toEqual(before);
+      // The removed one still has the date it had.
+      expect(
+        await seam.addTargetExam(BEA.userId, { examCode: "CE", examDate: null }),
+      ).toMatchObject({ ok: true, value: { targetExam: { examDate: "2027-04-18" } } });
+    });
+
+    it("leaves the Exam's Access Pass as it was through a remove and an add back", async () => {
+      const pass = { userId: BEA.userId, examCode: "CE", endsAt: "2027-02-15T03:42:00.000Z" };
+      await arm.putAccessPass(pass);
+
+      await seam.removeTargetExam(BEA.userId, "CE");
+      await seam.addTargetExam(BEA.userId, { examCode: "CE", examDate: CE_OFFICIAL });
+
+      expect(await seam.listAccessPasses(BEA.userId)).toEqual([pass]);
     });
   });
 

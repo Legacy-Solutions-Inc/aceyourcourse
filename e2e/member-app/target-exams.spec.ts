@@ -261,7 +261,7 @@ test.describe("Target Exams", () => {
     // Keeping it changes nothing.
     await page.getByRole("button", { name: "Remove CE" }).click();
     const dialog = page.getByRole("dialog", { name: "Remove CE from your exams?" });
-    await expect(dialog).toContainText("Your progress and exam date are kept");
+    await expect(dialog).toContainText("Your progress is kept");
     await dialog.getByRole("button", { name: "Keep it" }).click();
     await expect(dialog).toBeHidden();
     await expect(yourExams(page).getByRole("article")).toHaveCount(2);
@@ -280,10 +280,10 @@ test.describe("Target Exams", () => {
     await expect(page.getByRole("button", { name: "Remove ME" })).toBeDisabled();
     await expect(page.getByText(/This is your only exam, so it can’t be removed/)).toBeVisible();
 
-    // Adding CE again restores it with the date it had, whatever date is typed now.
+    // Adding CE again restores it with the date typed now.
     await addExam(page, "CE", 200);
     await expect(page.getByRole("status")).toContainText("CE is back in your exams");
-    await expect(countdown(page)).toContainText("60days to go");
+    await expect(countdown(page)).toContainText("200days to go");
   });
 
   test("the add form refuses an Exam that isn't on the Website, even when posted directly", async ({

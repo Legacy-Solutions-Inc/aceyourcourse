@@ -331,6 +331,27 @@ describe.each(MEMBER_ARMS)("Member seam progress ($name)", (arm) => {
       expect(progress.subjects[0]?.percent).toBe(58);
     });
 
+    it("is all still there once a removed Target Exam is added back", async () => {
+      await seam.addTargetExam(userOf("tester"), { examCode: "CE", examDate: "2027-04-18" });
+      await seam.addTargetExam(userOf("tester"), { examCode: "ME", examDate: "2027-02-08" });
+      await testerStudies();
+      await seam.removeTargetExam(userOf("tester"), "CE");
+
+      const back = await seam.addTargetExam(userOf("tester"), {
+        examCode: "CE",
+        examDate: "2027-05-01",
+      });
+
+      expect(back).toMatchObject({ ok: true, value: { restored: true } });
+      expect(await seam.getProgress(userOf("tester"), "CE")).toMatchObject({
+        started: true,
+        cards: { got: 3, total: 4 },
+        pages: { viewed: 2, total: 4 },
+        quizAverage: 50,
+        quizzesTaken: 1,
+      });
+    });
+
     it("is per Exam, with the Study Streak account-wide", async () => {
       await testerStudies();
 

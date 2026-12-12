@@ -216,7 +216,9 @@ describe("YourExams", () => {
     await user.click(screen.getByRole("button", { name: "Remove ME" }));
 
     const dialog = screen.getByRole("dialog", { name: "Remove ME from your exams?" });
-    expect(dialog).toHaveAccessibleDescription(/Your progress and exam date are kept/);
+    expect(dialog).toHaveAccessibleDescription(
+      /Your progress is kept, and adding it back restores it\./,
+    );
     await user.click(within(dialog).getByRole("button", { name: "Keep it" }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

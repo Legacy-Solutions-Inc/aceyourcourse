@@ -54,7 +54,7 @@ function redrawShell(): void {
  * Exam and selects it. Home is where the Member already is, so it answers
  * there: redrawing the shell brings the dashboard back in this answer, with
  * no redirect and no second request (UAT M-08). An Exam they removed earlier
- * still goes to Home's note saying it came back with the date it had.
+ * still goes to Home's note saying it came back with its progress.
  */
 export async function startCountdown(
   _previous: ExamFormState,
@@ -73,7 +73,7 @@ export async function startCountdown(
 /**
  * "Add exam" in the add form: adds the Exam to the Member's Target Exams,
  * selects it and goes to Home. An Exam they removed earlier comes back with
- * the date it had, and Home says so.
+ * its progress and the date sent, and Home says so.
  */
 export async function addExam(
   _previous: ExamFormState,

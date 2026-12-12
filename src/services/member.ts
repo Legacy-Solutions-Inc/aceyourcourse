@@ -130,8 +130,8 @@ export interface MemberService {
    * it. A date equal to the Official Exam Date, or none, follows the Official
    * Exam Date; any other is the Member's own, and must not have passed. An
    * Exam with no Official Exam Date needs one. An Exam the Member removed
-   * earlier is restored, with the date it had. Refused for one that's already
-   * theirs.
+   * earlier is restored: the date sent is taken the same way, and with none
+   * sent it keeps the date it had. Refused for one that's already theirs.
    */
   addTargetExam(userId: string, input: NewTargetExam): Promise<TargetExamResult<AddedTargetExam>>;
   /** Sets this Member's own Exam Date for one of their Target Exams: a real date that hasn't passed. */

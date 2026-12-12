@@ -178,20 +178,18 @@ function planAdd(state: MemberExams, input: NewTargetExam, now: Date): Planned<A
   const existing = state.records.find((record) => record.examCode === exam.code);
   if (existing && existing.removedAt === null) return refuse("already-yours");
 
-  // A removed one comes back with its own date; the date sent matters only
-  // when it would otherwise have none.
-  const restoredWithDate =
-    existing && (existing.memberExamDate !== null || exam.officialExamDate !== null);
+  // The date sent wins, for a removed one added back as for a new one. Only
+  // when none is sent does a removed one keep the date it had.
+  const sent = input.examDate?.trim() || null;
   let memberExamDate = existing?.memberExamDate ?? null;
-  if (!restoredWithDate) {
+  if (sent !== null) {
     // Keeping the prefilled Official Exam Date isn't setting one's own.
-    const sent = input.examDate?.trim() || null;
     const given =
       sent === exam.officialExamDate ? { ok: true as const, date: null } : ownDate(sent, now);
     if (!given.ok) return given;
-    if (given.date === null && exam.officialExamDate === null) return refuse("date-required");
     memberExamDate = given.date;
   }
+  if (memberExamDate === null && exam.officialExamDate === null) return refuse("date-required");
 
   const record: TargetExamRecord = existing
     ? { ...existing, memberExamDate, removedAt: null }
@@ -210,10 +208,10 @@ function planAdd(state: MemberExams, input: NewTargetExam, now: Date): Planned<A
  * Pure: what an Owner's grant for `examCode` does to a Member's Target Exams
  * (spec, Phase 3 planning decisions → Target Exams; story 133h), at `now`:
  * adds the Exam when they never had it, following its Official Exam Date;
- * brings back one they removed, as re-adding it would (planAdd): with their
- * own date if they had set one, otherwise following the Official Exam Date,
- * and with its progress, which is never deleted; or nothing when it's theirs
- * now. Their selection stays as it is. Any Exam in
+ * brings back one they removed, as re-adding it with no date sent would
+ * (planAdd): with their own date if they had set one, otherwise following the
+ * Official Exam Date, and with its progress, which is never deleted; or
+ * nothing when it's theirs now. Their selection stays as it is. Any Exam in
  * the catalogue can be granted, on the Website or not, so this doesn't ask.
  */
 export function grantedTargetExam(

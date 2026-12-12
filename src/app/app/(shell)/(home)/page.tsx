@@ -69,8 +69,8 @@ export default async function MemberHomePage({ searchParams }: MemberHomePagePro
           role="status"
           className="max-w-xl border-[1.5px] border-ayc-blue bg-background p-3 text-sm"
         >
-          {selected.examCode} is back in your exams, with the exam date it had. Change it in Account
-          if you need to.
+          {selected.examCode} is back in your exams, with your progress. Change its exam date in
+          Account if you need to.
         </p>
       ) : null}
       <Dashboard exam={selected} now={now} progress={progress} />

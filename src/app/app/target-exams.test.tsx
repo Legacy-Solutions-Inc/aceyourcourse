@@ -463,19 +463,43 @@ describe("Account: Your exams", () => {
     expect(screen.getByText(/This is your only exam, so it can’t be removed/)).toBeInTheDocument();
   });
 
-  it("restores a removed Target Exam when it's added again, with the date it had, and Home says so", async () => {
+  it("restores a removed Target Exam when it's added again, with the date sent, and Home says so", async () => {
     await removeExam("ME");
 
     await added({ examCode: "ME", examDate: "2027-12-12" }, "/app?restored=ME");
 
     expect(await targetExams()).toMatchObject([
       { examCode: "CE" },
-      { examCode: "ME", examDate: "2027-02-08", dateSetBy: "member", selected: true },
+      { examCode: "ME", examDate: "2027-12-12", dateSetBy: "member", selected: true },
     ]);
     render(await home({ restored: "ME" }));
     expect(screen.getByRole("status")).toHaveTextContent(
-      "ME is back in your exams, with the exam date it had.",
+      "ME is back in your exams, with your progress. Change its exam date in Account if you need to.",
     );
+  });
+
+  it("counts down to the Official Exam Date once an Exam with its own date is added back with the date the form fills in", async () => {
+    await changeExamDate({ examCode: "CE", examDate: "2027-04-18" });
+    await removeExam("CE");
+    const { unmount } = render(await addExamPage());
+    const prefilled = screen.getByLabelText<HTMLInputElement>("Exam date").value;
+    expect(prefilled).toBe("2026-11-21");
+    unmount();
+
+    await added({ examCode: "CE", examDate: prefilled }, "/app?restored=CE");
+
+    render(await home({ restored: "CE" }));
+    expect(countdown()).toHaveTextContent("4days to go");
+    expect(countdown()).toHaveTextContent("21 Nov 2026 · Official exam date");
+  });
+
+  it("refuses a date in the past for a removed Target Exam, as for a new one, and leaves it removed", async () => {
+    await removeExam("ME");
+
+    expect(await addExam({ examCode: "ME", examDate: "2026-11-16" })).toEqual({
+      error: "That date has passed. Enter today’s date or a later one.",
+    });
+    expect(await targetExams()).toMatchObject([{ examCode: "CE" }]);
   });
 
   it("says nothing about a restore that didn't happen", async () => {
