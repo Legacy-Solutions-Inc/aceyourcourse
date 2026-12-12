@@ -58,6 +58,7 @@ import * as plans from "@/services/admin.plans.db";
 import * as orders from "@/services/admin.orders.db";
 import * as sales from "@/services/admin.sales.db";
 import * as staffActivity from "@/services/admin.staff-activity.db";
+import * as refusedSignIns from "@/services/admin.refused-sign-ins.db";
 import * as courseBuilder from "@/services/admin.courses.db";
 import { courseFromRow } from "@/services/courses.rows";
 import type { Course } from "@/services/courses.types";
@@ -863,6 +864,8 @@ export const databaseArm: AdminService = {
 
   // Staff Activity reads its own table, by keyset (admin.staff-activity.db.ts; ticket 15).
   listStaffActivity: staffActivity.listStaffActivity,
+  // The Staff Guard's refused sign-ins, read by keyset (admin.refused-sign-ins.db.ts; UAT A-05).
+  listRefusedSignIns: refusedSignIns.listRefusedSignIns,
   // The Course builder (Phase 5, ticket 01), read and saved by its own module.
   listCoursesForAdmin: courseBuilder.listCoursesForAdmin,
   getCourseForAdmin: courseBuilder.getCourseForAdmin,

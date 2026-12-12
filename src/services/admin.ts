@@ -85,6 +85,8 @@ import type {
   PaidToday,
   StaffActivityList,
   StaffActivityQuery,
+  RefusedSignInList,
+  RefusedSignInQuery,
   AdminPlan,
   AdminPlans,
   AdminPrivacyRequest,
@@ -1193,6 +1195,21 @@ export interface AdminService {
     query: StaffActivityQuery,
   ): Promise<AdminResult<StaffActivityList>>;
 
+  // Refused sign-ins (UAT A-05; spec story 53): the sign-ins the Staff Guard
+  // refused and recorded (recordDeniedSignIn), for Owners to spot misuse.
+  // Read-only, and reading records nothing. Refuses an Editor, since each
+  // record is an email.
+
+  /**
+   * One page of the refused sign-ins, newest first, 50 to a page, older
+   * pages by the cursor (the last record's seq), so refusals recorded
+   * meanwhile are never repeated or skipped.
+   */
+  listRefusedSignIns(
+    actor: StaffActor,
+    query: RefusedSignInQuery,
+  ): Promise<AdminResult<RefusedSignInList>>;
+
   // The Course builder (Phase 5, ticket 01; spec, Phase 5 planning decisions
   // → A Course, The Course builder; stories 156, 174, 175, 177, 179): any
   // Staff User makes video Courses, their Modules and their Lessons. Each
@@ -1471,6 +1488,7 @@ export const checkOrderWithPayMongo = impl.checkOrderWithPayMongo;
 export const markInvoiceSent = impl.markInvoiceSent;
 export const exportOrdersCsv = impl.exportOrdersCsv;
 export const listStaffActivity = impl.listStaffActivity;
+export const listRefusedSignIns = impl.listRefusedSignIns;
 export const listCoursesForAdmin = impl.listCoursesForAdmin;
 export const getCourseForAdmin = impl.getCourseForAdmin;
 export const createCourse = impl.createCourse;

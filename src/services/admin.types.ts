@@ -141,6 +141,22 @@ export interface DeniedSignIn {
   at: string;
 }
 
+/** The Refused sign-ins list's cursor, as its URL holds it (UAT A-05). */
+export interface RefusedSignInQuery {
+  /** Only refusals older than this `seq`, or the newest. */
+  before: number | null;
+}
+
+/**
+ * The Refused sign-ins list for Owners (UAT A-05; spec story 53): one page of
+ * the refused Admin sign-ins, newest first, and the cursor of the next
+ * (older) page, or null on the last.
+ */
+export interface RefusedSignInList {
+  entries: DeniedSignIn[];
+  olderBefore: number | null;
+}
+
 /** The permanent record of one change made in the Admin. */
 export interface StaffActivity {
   id: string;

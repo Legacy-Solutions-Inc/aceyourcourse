@@ -141,7 +141,7 @@ type SearchParams = Record<string, string | string[] | undefined>;
 /** An email is at most 320 characters; no filter value needs more. */
 const MAX_FILTER_LENGTH = 320;
 /** A cursor is a record's `seq`: a positive whole number a bigint holds safely. */
-const CURSOR = /^[1-9]\d{0,14}$/;
+export const CURSOR = /^[1-9]\d{0,14}$/;
 
 /**
  * Pure: the list's filters and cursor from the URL. A filter value no record
