@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sampleTopicId } from "@/services/mock/content";
+import { sampleUserId } from "@/services/mock/members";
 
 import { ADMIN_ARMS } from "../../test/admin-arms";
 import { sampleActor, withUnusedExam } from "../../test/admin-inputs";
@@ -8,9 +9,11 @@ import { sampleActor, withUnusedExam } from "../../test/admin-inputs";
 // The Admin seam's Topics (spec, Phase 3 planning decisions → Topics editor;
 // story 133n), run against every arm: each Subject's Topics list, where any
 // Staff User adds, renames, moves and deletes Topics, and the Topic content
-// that blocks deleting an Exam or Subject. The sample data's CE Topics: MSTC
-// has Simple Curves (a deck, quiz and Reviewer PDF), Spiral Curves, Surveying
-// (empty) and Algebra (a Hidden deck only); HPGE has three; PSAD none.
+// that blocks deleting an Exam or Subject. Content is what's in a deck or
+// quiz, not its record: one with no cards or questions counts as empty. The
+// sample data's CE Topics: MSTC has Simple Curves (a deck, quiz and Reviewer
+// PDF), Spiral Curves, Surveying (empty) and Algebra (a Hidden deck only);
+// HPGE has three; PSAD none. Its decks and quizzes start with nothing in them.
 const BOOT = new Date("2026-11-17T03:42:00.000Z");
 const LATER = new Date(BOOT.getTime() + 60_000);
 
@@ -45,8 +48,55 @@ describe.each(ADMIN_ARMS)("Admin seam: Topics ($name)", (arm) => {
     return list?.topics.map((t) => [t.position, t.name]);
   }
 
+  /** An Editor adds a card to a Topic, which makes its deck when it has none. Gives the card's id. */
+  async function addCard(topicId: string): Promise<string> {
+    const card = await seam.createCard(EDITOR, {
+      topic: topicId,
+      front: "Front",
+      back: "Back",
+      note: "",
+    });
+    if (!card.ok) throw new Error(`The card wasn't made: ${JSON.stringify(card)}`);
+    return card.value.id;
+  }
+
+  /** An Editor adds a question to a Topic, which makes its quiz when it has none. Gives its id. */
+  async function addQuestion(topicId: string): Promise<string> {
+    const question = await seam.createQuestion(EDITOR, {
+      topic: topicId,
+      question: "Degree of curve?",
+      choices: { A: "Right", B: "Wrong", C: "Wrong too", D: "Not this" },
+      correct: "A",
+      explanation: "Because.",
+      figure: null,
+    });
+    if (!question.ok) throw new Error(`The question wasn't made: ${JSON.stringify(question)}`);
+    return question.value.id;
+  }
+
+  /** Gives a Topic a deck whose every card was deleted. Gives the deck's id. */
+  async function emptiedDeck(topicId: string): Promise<string> {
+    const cards = [await addCard(topicId), await addCard(topicId)];
+    for (const id of cards) expect(await seam.deleteCard(EDITOR, id)).toMatchObject({ ok: true });
+    const deckId = (await seam.getDeckForAdmin(EDITOR, topicId))?.deck?.id;
+    if (!deckId) throw new Error("The deck's record should still be there");
+    return deckId;
+  }
+
+  /** Gives a Topic a quiz whose every question was removed. Gives the quiz's id. */
+  async function emptiedQuiz(topicId: string): Promise<string> {
+    const id = await addQuestion(topicId);
+    expect(await seam.deleteQuestion(EDITOR, id)).toMatchObject({ ok: true });
+    const quizId = (await seam.getQuizForAdmin(EDITOR, topicId))?.quiz?.id;
+    if (!quizId) throw new Error("The quiz's record should still be there");
+    return quizId;
+  }
+
   describe("listTopicsForAdmin", () => {
     it("gives a Subject's Topics in order, each with what it holds and why it can't be deleted", async () => {
+      await addCard(SIMPLE_CURVES);
+      await addQuestion(SIMPLE_CURVES);
+      await addCard(ALGEBRA);
       const list = await seam.listTopicsForAdmin(EDITOR, "CE", "MSTC");
 
       expect(list?.exam).toEqual({ code: "CE", board: "CELE", name: "Civil Engineering" });
@@ -67,7 +117,9 @@ describe.each(ADMIN_ARMS)("Admin seam: Topics ($name)", (arm) => {
         expect.objectContaining({
           id: SPIRAL_CURVES,
           position: 2,
-          content: { deck: "visible", quiz: "hidden", reviewerPdf: "draft" },
+          // Its deck has no cards and its quiz no questions, so neither is content.
+          content: { deck: null, quiz: null, reviewerPdf: "draft" },
+          deleteBlocker: "It has a Reviewer PDF. Only an empty Topic can be deleted.",
         }),
         expect.objectContaining({
           id: SURVEYING,
@@ -82,6 +134,17 @@ describe.each(ADMIN_ARMS)("Admin seam: Topics ($name)", (arm) => {
           deleteBlocker: "It has a deck. Only an empty Topic can be deleted.",
         }),
       ]);
+    });
+
+    it("lists a Topic emptied of its cards and questions as empty", async () => {
+      await emptiedDeck(SURVEYING);
+      await emptiedQuiz(SURVEYING);
+      const list = await seam.listTopicsForAdmin(EDITOR, "CE", "MSTC");
+      expect(list?.topics[2]).toMatchObject({
+        id: SURVEYING,
+        content: EMPTY,
+        deleteBlocker: null,
+      });
     });
 
     it("reads the codes whatever their case", async () => {
@@ -361,20 +424,143 @@ describe.each(ADMIN_ARMS)("Admin seam: Topics ($name)", (arm) => {
       ]);
     });
 
+    it("deletes a Topic whose cards were all deleted, with its deck, each in Staff Activity", async () => {
+      const deckId = await emptiedDeck(SURVEYING);
+      const before = (await arm.staffActivity()).length;
+
+      expect(await seam.deleteTopic(EDITOR, SURVEYING)).toMatchObject({ ok: true });
+
+      expect(await mstcNames()).toEqual([
+        [1, "Simple Curves"],
+        [2, "Spiral Curves"],
+        [3, "Algebra"],
+      ]);
+      expect(await seam.setDeckVisibility(EDITOR, deckId, false)).toEqual({
+        ok: false,
+        error: { kind: "not-found" },
+      });
+      expect((await arm.staffActivity()).slice(before)).toMatchObject([
+        {
+          actor: { email: EDITOR.email, name: EDITOR.name },
+          entity: "deck",
+          entityId: deckId,
+          action: "delete",
+          before: { id: deckId, topicId: SURVEYING, visibility: "hidden", freePreview: false },
+          after: null,
+        },
+        { entity: "topic", entityId: SURVEYING, action: "delete", after: null },
+      ]);
+    });
+
+    it("deletes a Topic whose questions were all removed, with its quiz, those questions and its attempts", async () => {
+      const questionId = await addQuestion(SURVEYING);
+      const quizId = (await seam.getQuizForAdmin(EDITOR, SURVEYING))?.quiz?.id ?? "";
+      expect(await seam.setQuizVisibility(EDITOR, quizId, true)).toMatchObject({ ok: true });
+      const userId = sampleUserId("tester@example.com");
+      await arm.member.getOrCreateMember({
+        userId,
+        email: "tester@example.com",
+        name: "Tess Tester",
+      });
+      expect(
+        await arm.member.submitQuiz(
+          userId,
+          {
+            attemptId: "5b0c1c53-5a3e-4f6f-9d0e-7a1f0c2b9e11",
+            quizId,
+            answers: [{ questionId, choice: "A" }],
+          },
+          {
+            gate: "open",
+            device: "active",
+            activeStaff: false,
+            passes: [{ examCode: "CE", endsAt: "2027-11-17T00:00:00.000Z" }],
+            now: BOOT,
+          },
+        ),
+      ).toMatchObject({ ok: true });
+      expect(await seam.deleteQuestion(EDITOR, questionId)).toMatchObject({ ok: true });
+      // The emptied quiz still holds its removed question and the Member's attempt.
+      expect((await arm.questions()).map((q) => q.id)).toEqual([questionId]);
+      expect((await arm.memberRecords(userId)).quizAttempts).toBe(1);
+      const before = (await arm.staffActivity()).length;
+
+      expect(await seam.deleteTopic(EDITOR, SURVEYING)).toMatchObject({ ok: true });
+
+      expect(await mstcNames()).toHaveLength(3);
+      expect((await arm.quizzes()).map((quiz) => quiz.id)).not.toContain(quizId);
+      expect(await arm.questions()).toEqual([]);
+      expect((await arm.memberRecords(userId)).quizAttempts).toBe(0);
+      expect((await arm.staffActivity()).slice(before)).toMatchObject([
+        {
+          entity: "quiz",
+          entityId: quizId,
+          action: "delete",
+          before: { id: quizId, topicId: SURVEYING, visibility: "hidden" },
+          after: null,
+        },
+        { entity: "topic", entityId: SURVEYING, action: "delete", after: null },
+      ]);
+    });
+
+    it("deletes nothing when the delete fails partway", async () => {
+      const deckId = await emptiedDeck(SURVEYING);
+      const quizId = await emptiedQuiz(SURVEYING);
+      const restore = await arm.breakStaffActivity();
+      try {
+        await expect(seam.deleteTopic(EDITOR, SURVEYING)).rejects.toThrow();
+      } finally {
+        await restore();
+      }
+      expect(await mstcNames()).toContainEqual([3, "Surveying"]);
+      expect((await seam.getDeckForAdmin(EDITOR, SURVEYING))?.deck?.id).toBe(deckId);
+      expect((await seam.getQuizForAdmin(EDITOR, SURVEYING))?.quiz?.id).toBe(quizId);
+      expect(await arm.questions()).toHaveLength(1);
+    });
+
     it.each([
+      ["1 card", "deck", "It has a deck. Only an empty Topic can be deleted."],
+      ["1 question", "quiz", "It has a quiz. Only an empty Topic can be deleted."],
       [
-        "a deck, quiz and Reviewer PDF",
-        SIMPLE_CURVES,
-        "It has a deck, a quiz and a Reviewer PDF. Only an empty Topic can be deleted.",
+        "a Reviewer PDF",
+        "reviewer-pdf",
+        "It has a Reviewer PDF. Only an empty Topic can be deleted.",
       ],
-      ["only a Hidden deck", ALGEBRA, "It has a deck. Only an empty Topic can be deleted."],
-    ])("refuses a Topic with %s, and deletes nothing", async (_case, id, formError) => {
-      expect(await seam.deleteTopic(EDITOR, id)).toEqual({
+    ] as const)("refuses a Topic with %s, and deletes nothing", async (_case, kind, formError) => {
+      // Content in one kind only: the others' empty records don't let it go.
+      if (kind !== "deck") await emptiedDeck(SURVEYING);
+      if (kind !== "quiz") await emptiedQuiz(SURVEYING);
+      if (kind === "deck") await addCard(SURVEYING);
+      else if (kind === "quiz") await addQuestion(SURVEYING);
+      else await arm.putContent(kind, SURVEYING);
+      const before = await arm.staffActivity();
+      const deck = await seam.getDeckForAdmin(EDITOR, SURVEYING);
+      const quiz = await seam.getQuizForAdmin(EDITOR, SURVEYING);
+
+      expect(await seam.deleteTopic(EDITOR, SURVEYING)).toEqual({
         ok: false,
         error: { kind: "invalid", fieldErrors: {}, formError },
       });
+
       expect(await mstcNames()).toHaveLength(4);
-      expect(await arm.staffActivity()).toEqual([]);
+      expect(await seam.getDeckForAdmin(EDITOR, SURVEYING)).toEqual(deck);
+      expect(await seam.getQuizForAdmin(EDITOR, SURVEYING)).toEqual(quiz);
+      expect(await arm.staffActivity()).toEqual(before);
+    });
+
+    it("refuses a Topic with a deck, quiz and Reviewer PDF, naming each", async () => {
+      await addCard(SIMPLE_CURVES);
+      await addQuestion(SIMPLE_CURVES);
+      expect(await seam.deleteTopic(EDITOR, SIMPLE_CURVES)).toEqual({
+        ok: false,
+        error: {
+          kind: "invalid",
+          fieldErrors: {},
+          formError:
+            "It has a deck, a quiz and a Reviewer PDF. Only an empty Topic can be deleted.",
+        },
+      });
+      expect(await mstcNames()).toHaveLength(4);
     });
 
     it("refuses a Topic that was given content after the list was read", async () => {
@@ -406,14 +592,17 @@ describe.each(ADMIN_ARMS)("Admin seam: Topics ($name)", (arm) => {
       return made.value.id;
     }
 
-    it("gives the Exam page the content each Subject's Topics hold, Hidden and Draft included", async () => {
+    it("gives the Exam page the content each Subject's Topics hold, Hidden and Draft included, and no empty decks or quizzes", async () => {
+      await addCard(SIMPLE_CURVES);
+      await addQuestion(SIMPLE_CURVES);
+      await addCard(ALGEBRA);
       const page = await seam.getExamPageForAdmin(EDITOR, "CE");
       expect(page?.subjectContent).toEqual({
-        MSTC: { decks: 3, quizzes: 2, reviewerPdfs: 2 },
-        HPGE: { decks: 2, quizzes: 1, reviewerPdfs: 1 },
+        MSTC: { decks: 2, quizzes: 1, reviewerPdfs: 2 },
+        HPGE: { decks: 0, quizzes: 0, reviewerPdfs: 1 },
         PSAD: { decks: 0, quizzes: 0, reviewerPdfs: 0 },
       });
-      expect(page?.content).toEqual({ decks: 5, quizzes: 3, reviewerPdfs: 3 });
+      expect(page?.content).toEqual({ decks: 2, quizzes: 1, reviewerPdfs: 3 });
     });
 
     it("deletes a Subject whose Topics are empty, with its Topics, each in Staff Activity", async () => {
@@ -434,6 +623,32 @@ describe.each(ADMIN_ARMS)("Admin seam: Topics ($name)", (arm) => {
       await seam.addSubject(OWNER, "CHE", { code: "THERMO", name: "Thermodynamics" });
       expect(await seam.listTopicsForAdmin(OWNER, "CHE", "THERMO")).toMatchObject({ topics: [] });
     });
+
+    it.each([
+      ["Subject", () => seam.deleteSubject(OWNER, "CHE", "THERMO")],
+      ["Exam", () => seam.deleteExam(OWNER, "CHE")],
+    ])(
+      "deletes an empty %s, whose decks and quizzes hold nothing, with them, each in Staff Activity",
+      async (_case, remove) => {
+        const id = await cheWithTopic();
+        const deckId = await emptiedDeck(id);
+        const quizId = await emptiedQuiz(id);
+
+        expect(await remove()).toMatchObject({ ok: true });
+
+        expect(await seam.listTopicsForAdmin(OWNER, "CHE", "THERMO")).toBeNull();
+        expect((await arm.quizzes()).map((quiz) => quiz.id)).not.toContain(quizId);
+        expect(await arm.questions()).toEqual([]);
+        const deleted = (await arm.staffActivity()).filter(
+          ({ entity, action }) => entity !== "exam" && action === "delete",
+        );
+        expect(deleted.slice(-3)).toMatchObject([
+          { entity: "deck", entityId: deckId, after: null },
+          { entity: "quiz", entityId: quizId, after: null },
+          { entity: "topic", entityId: id, after: null },
+        ]);
+      },
+    );
 
     it("refuses to delete a Subject whose Topics hold content, saying what", async () => {
       const id = await cheWithTopic();

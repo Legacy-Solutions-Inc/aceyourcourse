@@ -25,7 +25,12 @@ import { topicContentOf, topicsOf } from "@/services/content.rules";
 import type { ContentRecords, Topic } from "@/services/content.types";
 import { getSampleStore, nextStamp, stampOf } from "@/services/mock/sample-store";
 
-import { deleteTopics, recordTopicActivity, topicRecordOf as recordOf } from "./topic-records";
+import {
+  deleteTopics,
+  itemCountsOfStore,
+  recordTopicActivity,
+  topicRecordOf as recordOf,
+} from "./topic-records";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The sample arm of the Admin seam's Topics (spec, Phase 3 planning decisions
@@ -37,7 +42,8 @@ import { deleteTopics, recordTopicActivity, topicRecordOf as recordOf } from "./
 //      conflict check for a rename, then the Topics' own rules: a name unique
 //      within its Subject, ignoring case, and delete only when empty,
 //   4. applies the change,
-//   5. appends one Staff Activity record, entity "topic", and
+//   5. appends one Staff Activity record, entity "topic" (a delete also has
+//      one for each empty deck or quiz that goes with the Topic), and
 //   6. stamps a renamed Topic's name.
 // Topics aren't on the Website and the Member App reads them fresh, so no
 // write returns a cache tag. Progress is tied to a Topic's id, so a rename
@@ -53,7 +59,7 @@ function contentOfStore(): ContentRecords {
 const findTopic = (id: string) => getSampleStore().topics.find((topic) => topic.id === id);
 
 function adminTopicOf(topic: Topic): AdminTopic {
-  const content = topicContentOf(topic.id, contentOfStore());
+  const content = topicContentOf(topic.id, contentOfStore(), itemCountsOfStore());
   return structuredClone({
     id: topic.id,
     name: topic.name,
@@ -227,7 +233,9 @@ export async function deleteTopic(actor: StaffActor, id: string): Promise<AdminR
 
   const topic = findTopic(form.value.id);
   if (!topic) return { ok: false, error: { kind: "not-found" } };
-  const blocker = topicDeleteBlocker(topicContentOf(topic.id, contentOfStore()));
+  const blocker = topicDeleteBlocker(
+    topicContentOf(topic.id, contentOfStore(), itemCountsOfStore()),
+  );
   if (blocker) return { ok: false, error: refusal(blocker) };
 
   deleteTopics(actor, new Date(), (t) => t.id === topic.id);

@@ -1771,7 +1771,8 @@ export const alreadyATopic = (name: string, subject: string) =>
 
 /**
  * Pure: why the Topic can't be deleted, or null when it can: while it has a
- * deck, quiz or Reviewer PDF, Hidden and Draft ones too.
+ * deck with a card, a quiz with a question still in it, or a Reviewer PDF,
+ * Hidden and Draft ones too.
  */
 export function topicDeleteBlocker({ deck, quiz, reviewerPdf }: TopicContent): string | null {
   const held = andList([
