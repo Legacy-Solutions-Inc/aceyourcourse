@@ -91,7 +91,18 @@ const comingSoonOrder = (exams: readonly Exam[]) => {
 
 // ── Products ────────────────────────────────────────────────────────────────
 
-const visible = (products: readonly Product[]) => products.filter((p) => p.showOnWebsite);
+/**
+ * Pure: a Product as the Website shows it. A Coming Soon Product keeps its
+ * price, variations, Listings and Shopee figures for when it goes Live, but
+ * isn't for sale, so the Website gets none of them (UAT A-19).
+ */
+const asShown = (p: Product): Product =>
+  p.state === "live"
+    ? p
+    : { ...p, priceFrom: null, priceTo: null, variations: [], listings: {}, shopee: null };
+
+const visible = (products: readonly Product[]) =>
+  products.filter((p) => p.showOnWebsite).map(asShown);
 const live = (products: readonly Product[]) => visible(products).filter((p) => p.state === "live");
 
 /** Pure: the codes of the Exams on the Website: those with a Product shown there, Live or Coming Soon. */

@@ -619,16 +619,16 @@ function checkProductForm(form: ProductForm, ctx: z.RefinementCtx) {
     if (line.length > 120) issue(["madeFor"], `KEEP LINE ${index + 1} TO 120 CHARACTERS`);
   });
 
-  // Coming Soon: nothing that implies a sale is saved, so none of it is checked.
+  // Coming Soon keeps the sale fields for when the Product goes Live (UAT A-19),
+  // so they're checked as for a Live one, except that the price is optional.
+  const from = price(["priceFrom"], form.priceFrom);
   if (form.comingSoon) {
     if (blank(form.title)) issue([], NAME_ONLY);
-    return;
+  } else {
+    if (from === null) issue(["priceFrom"], "ADD A PRICE");
+    if (blank(form.title) || from === null) issue([], NAME_AND_PRICE);
   }
-
-  const from = price(["priceFrom"], form.priceFrom);
-  if (from === null) issue(["priceFrom"], "ADD A PRICE");
-  else if (from === 0) issue(["priceFrom"], "ENTER A PRICE ABOVE ₱0");
-  if (blank(form.title) || from === null) issue([], NAME_AND_PRICE);
+  if (from === 0) issue(["priceFrom"], "ENTER A PRICE ABOVE ₱0");
 
   const to = price(["priceTo"], form.priceTo);
   if (typeof to === "number" && typeof from === "number" && to < from) {
@@ -685,17 +685,18 @@ function madeForLines(text: string): string[] {
     .filter(Boolean);
 }
 
-/** Pure: a checked form as the Product's fields. A Coming Soon Product drops its sale fields. */
+/**
+ * Pure: a checked form as the Product's fields. A Coming Soon Product keeps its
+ * sale fields too: the Website only hides them (UAT A-19).
+ */
 function toProductInput(form: ProductForm) {
   const comingSoon = form.comingSoon;
   const figures = form.shopee;
-  const hasFigures = !comingSoon && !blank(figures.rating);
+  const hasFigures = !blank(figures.rating);
   const listings: Partial<Record<Marketplace, string>> = {};
-  if (!comingSoon) {
-    for (const marketplace of LISTING_MARKETPLACES) {
-      const link = typedLink(form.listings[marketplace]);
-      if (typeof link === "string") listings[marketplace] = link;
-    }
+  for (const marketplace of LISTING_MARKETPLACES) {
+    const link = typedLink(form.listings[marketplace]);
+    if (typeof link === "string") listings[marketplace] = link;
   }
   const lines = madeForLines(form.madeFor);
   return {
@@ -710,14 +711,12 @@ function toProductInput(form: ProductForm) {
     photos: [...new Set(form.photos.map((photo) => photo.trim()).filter(Boolean))],
     state: comingSoon ? ("coming-soon" as const) : ("live" as const),
     deal: form.deal,
-    priceFrom: comingSoon ? null : centavosOf(form.priceFrom),
-    priceTo: comingSoon ? null : centavosOf(form.priceTo),
-    variations: comingSoon
-      ? []
-      : form.variations.map((variation) => ({
-          name: variation.name.trim(),
-          price: centavosOf(variation.price) ?? 0,
-        })),
+    priceFrom: centavosOf(form.priceFrom),
+    priceTo: centavosOf(form.priceTo),
+    variations: form.variations.map((variation) => ({
+      name: variation.name.trim(),
+      price: centavosOf(variation.price) ?? 0,
+    })),
     shopee: hasFigures
       ? {
           rating: Number(typedNumber(figures.rating)),

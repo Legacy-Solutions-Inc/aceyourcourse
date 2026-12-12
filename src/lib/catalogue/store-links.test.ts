@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { testComingSoonProduct, testLiveProduct } from "../../../test/fixtures/catalogue";
+import {
+  testComingSoonProduct,
+  testComingSoonProductKeepingSale,
+  testLiveProduct,
+} from "../../../test/fixtures/catalogue";
 import {
   followLink,
   isMarketplaceUrl,
@@ -68,6 +72,8 @@ describe("storeLinksFor", () => {
 
   it("is empty for a Coming Soon Product, or with nowhere to go", () => {
     expect(storeLinksFor(testComingSoonProduct(), SHOP_LINKS)).toEqual([]);
+    // Even one that keeps its Listing for when it goes Live (UAT A-19).
+    expect(storeLinksFor(testComingSoonProductKeepingSale(), SHOP_LINKS)).toEqual([]);
     expect(
       storeLinksFor(testLiveProduct({ listings: {} }), {
         shopee: null,

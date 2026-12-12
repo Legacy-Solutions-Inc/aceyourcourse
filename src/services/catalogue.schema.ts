@@ -211,29 +211,23 @@ const productSchema = z
       (code, index) => ({ path: ["subjectCodes", index], message: `"${code}" is listed twice` }),
     );
 
-    if (product.state === "live") {
-      if (product.priceFrom === null || product.priceFrom <= 0) {
-        issue(["priceFrom"], "a Live Product needs a price above 0");
-      } else if (product.priceTo !== null && product.priceTo < product.priceFrom) {
-        issue(["priceTo"], "must not be below priceFrom");
-      }
-      product.variations.forEach((variation, index) => {
-        if (variation.price <= 0) issue(["variations", index, "price"], "must be above 0");
-      });
-      if (product.photos.length === 0) issue(["photos"], "a Live Product needs at least one photo");
-      return;
+    // A Coming Soon Product keeps its price, variations, Listings and Shopee
+    // figures for when it goes Live, and the Website doesn't show them
+    // (changed 2026-12-11, UAT A-19). So they follow the same rules in both
+    // states; only a Live Product must have a price and a photo.
+    const live = product.state === "live";
+    if (product.priceFrom === null || product.priceFrom <= 0) {
+      if (live) issue(["priceFrom"], "a Live Product needs a price above 0");
+      else if (product.priceFrom !== null) issue(["priceFrom"], "must be above 0");
+    } else if (product.priceTo !== null && product.priceTo < product.priceFrom) {
+      issue(["priceTo"], "must not be below priceFrom");
     }
-
-    // Coming Soon: announced, not for sale, so nothing that implies a sale.
-    if (product.priceFrom !== null) issue(["priceFrom"], "a Coming Soon Product has no price");
-    if (product.priceTo !== null) issue(["priceTo"], "a Coming Soon Product has no price");
-    if (product.variations.length > 0) {
-      issue(["variations"], "a Coming Soon Product has no variations");
+    product.variations.forEach((variation, index) => {
+      if (variation.price <= 0) issue(["variations", index, "price"], "must be above 0");
+    });
+    if (live && product.photos.length === 0) {
+      issue(["photos"], "a Live Product needs at least one photo");
     }
-    if (Object.keys(product.listings).length > 0) {
-      issue(["listings"], "a Coming Soon Product has no Listings");
-    }
-    if (product.shopee !== null) issue(["shopee"], "a Coming Soon Product has no Shopee figures");
   });
 
 const reviewSchema = z.object({

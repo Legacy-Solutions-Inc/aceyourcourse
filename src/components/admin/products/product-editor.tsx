@@ -52,7 +52,8 @@ import { ChipsField, PanelSection, SelectField, TextField, ToggleRow } from "./p
 // field is saved together with the conflict check, except "Show on website"
 // and "Available in app" on an existing Product: those are single toggles,
 // which save at once (spec, Phase 2 → Conflict check). Coming Soon hides the
-// sale fields, which a Coming Soon Product doesn't have. Blank text fields
+// sale fields, which the Product keeps for when it goes Live (UAT A-19) and the
+// Website doesn't show while it's Coming Soon. Blank text fields
 // show the text the Website generates in their place. The photos save with
 // the rest, once their uploads have finished.
 // ─────────────────────────────────────────────────────────────────────────────

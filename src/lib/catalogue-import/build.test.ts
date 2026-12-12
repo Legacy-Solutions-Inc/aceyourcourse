@@ -183,20 +183,12 @@ describe("convertSpreadsheet: row errors", () => {
     ]);
   });
 
-  it("reports a Coming Soon row with a price", () => {
-    expect(errorsOf((sheets) => (productRow(sheets, NOTEBOOK).price_from = "500"))).toEqual([
-      {
-        sheet: "products",
-        row: 3,
-        column: "price_from",
-        message: "a Coming Soon Product has no price",
-      },
-    ]);
-  });
-
-  it("reports a Coming Soon row with a Listing, Shopee figures or a variation", () => {
+  // A Coming Soon Product keeps its sale fields for when it goes Live; the
+  // Website only hides them (changed 2026-12-11, UAT A-19).
+  it("accepts a Coming Soon row that keeps a price, a Listing, Shopee figures and a variation", () => {
     const errors = errorsOf((sheets) => {
       Object.assign(productRow(sheets, NOTEBOOK), {
+        price_from: "500",
         tiktok_url: "https://www.tiktok.com/@aceyourcourse",
         shopee_rating: "5",
         shopee_ratings: "1",
@@ -206,25 +198,16 @@ describe("convertSpreadsheet: row errors", () => {
       sheets.variations.push({ product_slug: NOTEBOOK, name: "A5", price: "500", order: "1" });
     });
 
+    expect(errors).toEqual([]);
+  });
+
+  it("reports a Coming Soon row whose kept price range ends below where it starts", () => {
+    const errors = errorsOf((sheets) => {
+      Object.assign(productRow(sheets, NOTEBOOK), { price_from: "500", price_to: "400" });
+    });
+
     expect(errors).toEqual([
-      {
-        sheet: "products",
-        row: 3,
-        column: "tiktok_url",
-        message: "a Coming Soon Product has no Listings",
-      },
-      {
-        sheet: "products",
-        row: 3,
-        column: "shopee_rating",
-        message: "a Coming Soon Product has no Shopee figures",
-      },
-      {
-        sheet: "variations",
-        row: 4,
-        column: "product_slug",
-        message: "a Coming Soon Product has no variations",
-      },
+      { sheet: "products", row: 3, column: "price_to", message: "must not be below priceFrom" },
     ]);
   });
 

@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { Product } from "@/services/catalogue.types";
 
-import { testComingSoonProduct, testLiveProduct } from "../../../test/fixtures/catalogue";
+import {
+  testComingSoonProduct,
+  testComingSoonProductKeepingSale,
+  testLiveProduct,
+} from "../../../test/fixtures/catalogue";
 import {
   bundleSaving,
   productFullPrice,
@@ -120,6 +124,17 @@ describe("productPriceRange", () => {
 
   it("is null for a Coming Soon Product", () => {
     expect(productPriceRange(testComingSoonProduct())).toBeNull();
+  });
+});
+
+describe("a Coming Soon Product that keeps its price (UAT A-19)", () => {
+  const kept = testComingSoonProductKeepingSale();
+
+  it("shows no price label, full price, range or options note", () => {
+    expect(productPriceLabel(kept)).toBeNull();
+    expect(productFullPrice(kept)).toBeNull();
+    expect(productPriceRange(kept)).toBeNull();
+    expect(productOptionsNote(kept)).toBeNull();
   });
 });
 

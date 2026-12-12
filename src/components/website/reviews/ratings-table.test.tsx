@@ -1,7 +1,11 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { testComingSoonProduct, testLiveProduct } from "../../../../test/fixtures/catalogue";
+import {
+  testComingSoonProduct,
+  testComingSoonProductKeepingSale,
+  testLiveProduct,
+} from "../../../../test/fixtures/catalogue";
 import { RatingsTable } from "./ratings-table";
 
 // "Ratings by reviewer": a row per Live Product with Shopee figures, in the
@@ -61,6 +65,8 @@ describe("RatingsTable", () => {
         products={[
           CE_CARDS,
           testComingSoonProduct(),
+          // Kept for when it goes Live (UAT A-19), never shown.
+          testComingSoonProductKeepingSale({ id: "prd-test-4", shortName: "Kept Figures" }),
           testLiveProduct({
             id: "prd-test-3",
             slug: "no-figures",
@@ -74,6 +80,7 @@ describe("RatingsTable", () => {
     expect(rows().getAllByRole("link")).toHaveLength(1);
     expect(screen.queryByText("0.0")).not.toBeInTheDocument();
     expect(screen.queryByText(/No Figures/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Kept Figures/)).not.toBeInTheDocument();
   });
 
   it("marks the row the wall is filtered to", () => {
