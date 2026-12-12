@@ -278,6 +278,31 @@ describe("EditProduct", () => {
     expect(screen.getByRole("region", { name: "PRODUCT PAGE TEXT" })).toBeInTheDocument();
   });
 
+  it("brings back the sale fields, marked, when Coming Soon is turned off after they were refused", async () => {
+    const save = answering<AdminProduct>({
+      status: "refused",
+      error: {
+        kind: "invalid",
+        fieldErrors: { priceFrom: ["ENTER A PRICE IN PESOS, LIKE 1,250"] },
+        formError: "TURN COMING SOON OFF TO FIX THE FIELDS IT HIDES",
+      },
+    });
+    const user = renderEdit("prd-005", { save });
+    await user.clear(field("PRICE FROM"));
+    await user.type(field("PRICE FROM"), "abc");
+    await user.click(screen.getByRole("switch", { name: "Coming Soon" }));
+    await user.click(screen.getByRole("button", { name: "Save product" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(
+      await screen.findByText(/TURN COMING SOON OFF TO FIX THE FIELDS IT HIDES/),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("switch", { name: "Coming Soon" }));
+
+    expect(field("PRICE FROM")).toHaveValue("abc");
+    expect(field("PRICE FROM")).toHaveAccessibleDescription("ENTER A PRICE IN PESOS, LIKE 1,250");
+  });
+
   it("notes the Shopee figures' source and their “as of” date", () => {
     renderEdit("prd-005");
 

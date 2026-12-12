@@ -538,6 +538,8 @@ const LISTING_MARKETPLACES = [
 
 const NAME_AND_PRICE = "ADD A NAME AND PRICE TO SAVE";
 const NAME_ONLY = "ADD A NAME TO SAVE";
+// The editor hides the sale fields while Coming Soon is on, so their marks can't be seen.
+const HIDDEN_FIELDS = "TURN COMING SOON OFF TO FIX THE FIELDS IT HIDES";
 const SHOPEE_FIGURES = "Fill in all three Shopee figures, or none.";
 
 const formText = (max: number) =>
@@ -592,8 +594,11 @@ const centavosOf = (text: string) => {
 
 /** Every rule on the typed values, each on its own field, plus the form's message. */
 function checkProductForm(form: ProductForm, ctx: z.RefinementCtx) {
-  const issue = (path: (string | number)[], message: string) =>
+  let issues = 0;
+  const issue = (path: (string | number)[], message: string) => {
+    issues += 1;
     ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
+  };
 
   /** A price field's centavos, after adding its message if it isn't a price. */
   const price = (path: (string | number)[], text: string) => {
@@ -621,10 +626,10 @@ function checkProductForm(form: ProductForm, ctx: z.RefinementCtx) {
 
   // Coming Soon keeps the sale fields for when the Product goes Live (UAT A-19),
   // so they're checked as for a Live one, except that the price is optional.
+  if (form.comingSoon && blank(form.title)) issue([], NAME_ONLY);
+  const issuesBeforeSale = issues;
   const from = price(["priceFrom"], form.priceFrom);
-  if (form.comingSoon) {
-    if (blank(form.title)) issue([], NAME_ONLY);
-  } else {
+  if (!form.comingSoon) {
     if (from === null) issue(["priceFrom"], "ADD A PRICE");
     if (blank(form.title) || from === null) issue([], NAME_AND_PRICE);
   }
@@ -675,6 +680,8 @@ function checkProductForm(form: ProductForm, ctx: z.RefinementCtx) {
       isMarketplaceUrl(link, marketplace);
     if (!valid) issue(["listings", marketplace], MARKETPLACE_LINK[marketplace]);
   });
+
+  if (form.comingSoon && issues > issuesBeforeSale) issue([], HIDDEN_FIELDS);
 }
 
 /** Pure: "Made for · one per line" as its lines, trimmed, blank ones dropped. */

@@ -965,6 +965,8 @@ describe.each(ADMIN_ARMS)("Admin seam: the Product editor ($name)", (arm) => {
       expect(error?.fieldErrors["shopee.unitsSold"]).toEqual([
         "Fill in all three Shopee figures, or none.",
       ]);
+      // The editor hides these fields while Coming Soon is on, so it says how to reach them.
+      expect(error?.formError).toBe("TURN COMING SOON OFF TO FIX THE FIELDS IT HIDES");
     });
 
     it("needs a name: ADD A NAME TO SAVE", async () => {

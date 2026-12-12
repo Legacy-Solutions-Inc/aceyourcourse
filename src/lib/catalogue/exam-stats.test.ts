@@ -48,8 +48,8 @@ describe("examStats", () => {
   });
 
   it("ignores Coming Soon Products entirely", () => {
-    // A Coming Soon Product never has figures or a price, but even one that
-    // did must not move the stats.
+    // A Coming Soon Product can keep its figures and price for when it goes
+    // Live (UAT A-19), and they must not move the stats.
     const soonWithFigures = testComingSoonProduct({
       id: "soon-with-figures",
       priceFrom: 100,
