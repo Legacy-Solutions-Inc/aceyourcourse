@@ -1,10 +1,11 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminActionState } from "@/lib/admin/action";
 
 import { CONCRETE, COURSE, OPENED, OPENED_COURSE, STEEL } from "../../../../test/course-fixtures";
+import { endHangingRouterCalls, hangingRouterCall } from "../../../../test/hanging-router";
 import { CourseBuilder, type CourseBuilderActions } from "./course-builder";
 import { CoursesList } from "./courses-list";
 
@@ -44,9 +45,11 @@ function renderBuilder(actions: Partial<CourseBuilderActions> = {}, opened = OPE
   return all;
 }
 
+afterEach(endHangingRouterCalls);
+
 beforeEach(() => {
-  push.mockClear();
-  refresh.mockClear();
+  push.mockReset();
+  refresh.mockReset();
   toast.mockClear();
 });
 
@@ -121,7 +124,7 @@ describe("CourseBuilder", () => {
       { status: "idle" },
       { input: { id: CONCRETE.id, title: "Concrete" }, expected: { savedAt: OPENED.savedAt } },
     );
-    expect(refresh).toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("shows the conflict notice when someone renamed the Module first", async () => {
@@ -155,6 +158,89 @@ describe("CourseBuilder", () => {
     if (!first) throw new Error("No + Lesson");
     await user.click(first);
     expect(screen.getByText("ENTER THE LESSON’S TITLE")).toBeInTheDocument();
+  });
+
+  // UAT V-01/V-02: the save's answer carries the fresh page, so "Saving…"
+  // never waits on a second request. The router's refresh is a transition
+  // that never ends here, as a slow page read would be.
+  it("returns + Module to idle once the save answers, with no refresh pinning it", async () => {
+    refresh.mockImplementation(hangingRouterCall);
+    const user = userEvent.setup();
+    renderBuilder();
+    await user.type(screen.getByLabelText("NEW MODULE"), "Timber");
+    await user.click(screen.getByRole("button", { name: "+ Module" }));
+    expect(await screen.findByRole("button", { name: "+ Module" })).toBeEnabled();
+    expect(toast).toHaveBeenCalledWith("✓ ADDED · TIMBER");
+  });
+
+  it("returns + Lesson and Save title to idle with no refresh pinning them", async () => {
+    refresh.mockImplementation(hangingRouterCall);
+    const user = userEvent.setup();
+    renderBuilder();
+    await user.type(screen.getByLabelText("NEW LESSON IN REINFORCED CONCRETE"), "Columns");
+    const [add] = screen.getAllByRole("button", { name: "+ Lesson" });
+    if (!add) throw new Error("No + Lesson");
+    await user.click(add);
+    expect(toast).toHaveBeenCalledWith("✓ ADDED · COLUMNS");
+    expect(screen.getAllByRole("button", { name: "+ Lesson" })).toHaveLength(2);
+    expect(screen.queryByText("Saving…")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Rename Reinforced concrete" }));
+    await user.click(screen.getByRole("button", { name: "Save title" }));
+    expect(toast).toHaveBeenCalledWith("✓ RENAMED · REINFORCED CONCRETE");
+    expect(screen.queryByText("Saving…")).not.toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("moves a Module and a Lesson with no refresh after, so ▲▼ and Move to Module come back at once", async () => {
+    refresh.mockImplementation(hangingRouterCall);
+    const user = userEvent.setup();
+    renderBuilder();
+    await user.click(screen.getByRole("button", { name: "Move down: Reinforced concrete" }));
+    expect(
+      await screen.findByRole("button", { name: "Move down: Reinforced concrete" }),
+    ).toBeEnabled();
+    await user.selectOptions(
+      screen.getByLabelText("Move Beams in flexure to Module"),
+      "Steel design",
+    );
+    expect(toast).toHaveBeenCalledWith("✓ MOVED · BEAMS IN FLEXURE");
+    expect(screen.getByLabelText("Move Beams in flexure to Module")).toBeEnabled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("sends one save when + Module is clicked twice while the first is pending", async () => {
+    let answer: (state: AdminActionState<unknown>) => void = () => {};
+    const addCourseModule = vi.fn(
+      () => new Promise<AdminActionState<unknown>>((resolve) => (answer = resolve)),
+    );
+    const user = userEvent.setup();
+    renderBuilder({ addCourseModule } as Partial<CourseBuilderActions>);
+    await user.type(screen.getByLabelText("NEW MODULE"), "Timber");
+    await user.click(screen.getByRole("button", { name: "+ Module" }));
+    const saving = screen.getByRole("button", { name: "Saving…" });
+    expect(saving).toBeDisabled();
+    await user.click(saving);
+    await user.keyboard("{Enter}");
+    expect(addCourseModule).toHaveBeenCalledTimes(1);
+    answer(saved({ ...STEEL, title: "Timber" }));
+    expect(await screen.findByRole("button", { name: "+ Module" })).toBeEnabled();
+    expect(addCourseModule).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears Saving… and shows the refusal when an Editor's save is refused", async () => {
+    const user = userEvent.setup();
+    renderBuilder({
+      addCourseModule: vi.fn(async () => ({
+        status: "refused" as const,
+        error: { kind: "forbidden" as const, message: "ONLY AN OWNER CAN DO THIS" },
+      })),
+    } as Partial<CourseBuilderActions>);
+    await user.type(screen.getByLabelText("NEW MODULE"), "Timber");
+    await user.click(screen.getByRole("button", { name: "+ Module" }));
+    expect(await screen.findByRole("button", { name: "+ Module" })).toBeEnabled();
+    expect(screen.getByText("ONLY AN OWNER CAN DO THIS")).toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("keeps a Module with Lessons from being deleted, and lets an empty one go", () => {

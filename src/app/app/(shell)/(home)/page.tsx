@@ -12,7 +12,7 @@ import { readRenewalBanners } from "@/lib/member-app/renewal-read";
 import { paths } from "@/paths";
 import { getProgress, listPickableExams } from "@/services/member";
 
-import { addExam, dismissRenewalBanner } from "../actions";
+import { dismissRenewalBanner, startCountdown } from "../actions";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -45,7 +45,7 @@ export default async function MemberHomePage({ searchParams }: MemberHomePagePro
         firstName={firstName(member)}
         exams={await listPickableExams()}
         today={manilaDate(now)}
-        action={addExam}
+        action={startCountdown}
       />
     );
   }

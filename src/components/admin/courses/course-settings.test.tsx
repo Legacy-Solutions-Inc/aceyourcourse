@@ -1,11 +1,12 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminActionState } from "@/lib/admin/action";
 import type { AdminCourseSummary } from "@/services/admin.types";
 
 import { COURSE, EXAMS, OPENED, OPENED_COURSE } from "../../../../test/course-fixtures";
+import { endHangingRouterCalls, hangingRouterCall } from "../../../../test/hanging-router";
 import { CourseSettings, type CourseSettingsActions } from "./course-settings";
 
 // Course settings (Phase 5, ticket 01): the title, description, cover, the
@@ -48,10 +49,11 @@ function actionsWith(overrides: Partial<CourseSettingsActions> = {}) {
 }
 
 beforeEach(() => {
-  push.mockClear();
-  refresh.mockClear();
+  push.mockReset();
+  refresh.mockReset();
   toast.mockClear();
 });
+afterEach(endHangingRouterCalls);
 
 describe("CourseSettings", () => {
   it("adds a new Course with a Subject picked from its Exam's list, Included by default", async () => {
@@ -87,7 +89,74 @@ describe("CourseSettings", () => {
         },
       },
     );
-    expect(push).toHaveBeenCalledWith(`/admin/content/courses?course=${COURSE.id}`);
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(`/admin/content/courses?course=${COURSE.id}`),
+    );
+  });
+
+  // UAT V-01: "Add course" stayed on "Saving…" until the next page arrived,
+  // so editors clicked again and made duplicates.
+  it("stops saying Saving… once Add course answers, and sends one save however often it's clicked", async () => {
+    push.mockImplementation(hangingRouterCall);
+    refresh.mockImplementation(hangingRouterCall);
+    const user = userEvent.setup();
+    const actions = actionsWith();
+    render(<CourseSettings opened={null} exams={EXAMS} actions={actions} role="editor" />);
+    await user.type(screen.getByLabelText("COURSE TITLE"), "Steel Lectures");
+    await user.selectOptions(screen.getByLabelText("SUBJECT"), "PSAD");
+    await user.click(screen.getByRole("button", { name: "Add course" }));
+
+    const opening = await screen.findByRole("button", { name: "Opening course…" });
+    expect(opening).toBeDisabled();
+    expect(screen.queryByText("Saving…")).not.toBeInTheDocument();
+    expect(toast).toHaveBeenCalledWith("✓ ADDED · STEEL LECTURES");
+    expect(push).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(`/admin/content/courses?course=${COURSE.id}`),
+    );
+    expect(refresh).not.toHaveBeenCalled();
+    await user.click(opening);
+    expect(actions.addCourse).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends one save when Add course is clicked twice while the first is pending", async () => {
+    let answer: (state: AdminActionState<AdminCourseSummary>) => void = () => {};
+    const addCourse = vi.fn(
+      () => new Promise<AdminActionState<AdminCourseSummary>>((resolve) => (answer = resolve)),
+    );
+    const user = userEvent.setup();
+    render(
+      <CourseSettings
+        opened={null}
+        exams={EXAMS}
+        actions={actionsWith({ addCourse })}
+        role="editor"
+      />,
+    );
+    await user.type(screen.getByLabelText("COURSE TITLE"), "Steel Lectures");
+    await user.selectOptions(screen.getByLabelText("SUBJECT"), "PSAD");
+    await user.click(screen.getByRole("button", { name: "Add course" }));
+    const saving = screen.getByRole("button", { name: "Saving…" });
+    expect(saving).toBeDisabled();
+    await user.click(saving);
+    expect(addCourse).toHaveBeenCalledTimes(1);
+    answer(saved(SUMMARY));
+    expect(await screen.findByRole("button", { name: "Opening course…" })).toBeDisabled();
+    expect(addCourse).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops saying Saving… once Save settings answers, with the builder still loading", async () => {
+    push.mockImplementation(hangingRouterCall);
+    const user = userEvent.setup();
+    render(
+      <CourseSettings opened={OPENED_COURSE} exams={EXAMS} actions={actionsWith()} role="editor" />,
+    );
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+    expect(await screen.findByRole("button", { name: "Opening course…" })).toBeDisabled();
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(`/admin/content/courses?course=${COURSE.id}`),
+    );
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("asks for a Subject again from the new Exam's list when the Exam changes", async () => {
@@ -120,6 +189,7 @@ describe("CourseSettings", () => {
     render(<CourseSettings opened={OPENED_COURSE} exams={EXAMS} actions={actions} role="editor" />);
     await user.click(screen.getByRole("button", { name: "Save settings" }));
     expect(screen.getByText("PICK ONE OF CHE’S SUBJECTS")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save settings" })).toBeEnabled();
     expect(push).not.toHaveBeenCalled();
   });
 
@@ -136,6 +206,28 @@ describe("CourseSettings", () => {
     ).not.toBeInTheDocument();
     // The only switch is the Course's visibility.
     expect(screen.getAllByRole("switch")).toHaveLength(1);
+  });
+
+  it("switches the Course's visibility with no refresh after, so the switch comes back at once", async () => {
+    refresh.mockImplementation(hangingRouterCall);
+    const user = userEvent.setup();
+    const saveCourseVisibility = vi.fn(async () => saved({ visibility: "visible" as const }));
+    render(
+      <CourseSettings
+        opened={OPENED_COURSE}
+        exams={EXAMS}
+        actions={actionsWith({ saveCourseVisibility })}
+        role="editor"
+      />,
+    );
+    await user.click(screen.getByRole("switch", { name: "Course visible to members" }));
+    expect(saveCourseVisibility).toHaveBeenCalledWith(
+      { status: "idle" },
+      { input: { course: COURSE.id, visible: true } },
+    );
+    expect(toast).toHaveBeenCalledWith("✓ VISIBLE TO MEMBERS");
+    expect(screen.getByRole("switch", { name: "Course visible to members" })).toBeEnabled();
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("says a Course needs a published Lesson before it can be Visible", () => {
@@ -211,7 +303,9 @@ describe("CourseSettings", () => {
         { status: "idle" },
         { input: { id: COURSE.id, access: "sold-separately" } },
       );
-      expect(refresh).toHaveBeenCalled();
+      // The save clears the courses tag, so its answer carries the fresh page.
+      expect(refresh).not.toHaveBeenCalled();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
     it("says how many Access Pass holders gain a separately sold Course, and shows its price with a link to Plans & prices", async () => {

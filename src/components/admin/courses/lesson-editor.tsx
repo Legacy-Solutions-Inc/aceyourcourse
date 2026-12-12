@@ -85,7 +85,6 @@ export function LessonEditor({ course, moduleTitle, lesson, video, actions }: Le
       setAnswer(state);
       if (state.status === "saved") {
         toast(`✓ SAVED · ${state.value.title.toUpperCase()}`);
-        router.refresh();
       }
     });
   }
@@ -99,7 +98,6 @@ export function LessonEditor({ course, moduleTitle, lesson, video, actions }: Le
       });
       if (state.status === "saved") {
         toast(published ? "✓ UNPUBLISHED" : "✓ PUBLISHED");
-        router.refresh();
       } else {
         setPublishLine(refusalText(state, "NOT PUBLISHED"));
       }
@@ -116,7 +114,6 @@ export function LessonEditor({ course, moduleTitle, lesson, video, actions }: Le
         setDeleting(false);
         toast(`✓ DELETED · ${lesson.title.toUpperCase()}`);
         router.push(paths.admin.course(course.id));
-        router.refresh();
       } else {
         setDeleteError(refusalText(state, "NOT DELETED"));
       }

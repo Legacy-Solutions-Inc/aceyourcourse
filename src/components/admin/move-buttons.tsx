@@ -20,6 +20,8 @@ export interface MoveButtonsProps {
   what: string;
   /** What a move of a record that's gone says. */
   gone: string;
+  /** The action revalidates, so a move's answer carries the fresh page (useInstantSave). */
+  revalidates?: boolean;
   className?: string;
 }
 
@@ -40,12 +42,14 @@ export function MoveButtons({
   action,
   what,
   gone,
+  revalidates,
   className,
 }: MoveButtonsProps) {
   const { save, pending } = useInstantSave(action, {
     what,
     kept: "The order is as it was.",
     refused: (error) => moveRefusal(error, gone),
+    revalidates,
   });
   const move = (direction: "up" | "down") => save({ id, direction });
 

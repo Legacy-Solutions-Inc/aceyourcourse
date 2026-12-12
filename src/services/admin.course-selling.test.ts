@@ -213,6 +213,8 @@ describe.each(MEMBER_ARMS)("Selling a Course through the Admin seam ($name)", (a
       expect(await admin.setCoursePrice(OWNER, { id: HPGE, price: "1,299" })).toMatchObject({
         ok: true,
         value: { priceCentavos: 129_900 },
+        // Clears the courses tag, so Plans & prices updates from the answer alone (UAT).
+        tags: ["courses"],
       });
       expect(await latestActivity()).toMatchObject({
         entity: "course",
@@ -225,6 +227,7 @@ describe.each(MEMBER_ARMS)("Selling a Course through the Admin seam ($name)", (a
       expect(await admin.setCourseOnSale(OWNER, { id: HPGE, onSale: true })).toMatchObject({
         ok: true,
         value: { onSale: true },
+        tags: ["courses"],
       });
       expect(await latestActivity()).toMatchObject({ action: "set-on-sale" });
       const plans = await seam.listMemberPlans(ANA.userId);

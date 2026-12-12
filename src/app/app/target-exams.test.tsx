@@ -1,4 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEVICE_COOKIE } from "@/lib/member-app/device-token";
@@ -85,13 +86,23 @@ const shell = async () =>
 
 const addExam = async (fields: Record<string, string>) =>
   (await actions()).addExam({ error: null }, form(fields));
+const startCountdown = async (fields: Record<string, string>) =>
+  (await actions()).startCountdown({ error: null }, form(fields));
 const changeExamDate = async (fields: Record<string, string>) =>
   (await actions()).changeExamDate({ error: null, saved: false }, form(fields));
 const removeExam = async (examCode: string) =>
   (await actions()).removeExam({ error: null }, form({ examCode }));
 const switchExam = async (examCode: string) => (await actions()).switchExam(form({ examCode }));
 
-/** Adds a Target Exam through the action, which goes on to Home. */
+/**
+ * "Start my countdown" on Home: it answers on the same page, which its
+ * revalidation redraws as the dashboard, so there's no redirect (UAT M-08).
+ */
+async function started(fields: Record<string, string>) {
+  expect(await startCountdown(fields)).toEqual({ error: null });
+}
+
+/** Adds a Target Exam through the add form's action, which goes on to Home. */
 async function added(fields: Record<string, string>, to = "/app") {
   await expect(addExam(fields)).rejects.toThrow(redirectsTo(to));
 }
@@ -173,8 +184,8 @@ describe("onboarding", () => {
     expect(screen.queryByRole("button", { name: /STUDYING FOR/ })).not.toBeInTheDocument();
   });
 
-  it("“Start my countdown” makes the Exam their first Target Exam, following the official date they kept, and goes to Home", async () => {
-    await added({ examCode: "CE", examDate: CE_OFFICIAL });
+  it("“Start my countdown” makes the Exam their first Target Exam, following the official date they kept, and Home shows it", async () => {
+    await started({ examCode: "CE", examDate: CE_OFFICIAL });
 
     expect(await targetExams()).toMatchObject([
       { examCode: "CE", examDate: CE_OFFICIAL, dateSetBy: "official", selected: true },
@@ -193,7 +204,7 @@ describe("onboarding", () => {
   });
 
   it("keeps the date the Member changed it to as their own", async () => {
-    await added({ examCode: "CE", examDate: "2027-04-18" });
+    await started({ examCode: "CE", examDate: "2027-04-18" });
 
     render(await home());
     expect(countdown()).toHaveTextContent("152days to go");
@@ -203,7 +214,7 @@ describe("onboarding", () => {
   it("is the same for active Staff: the Owner onboards like any Member", async () => {
     await agreedAs(ANGEL, "Angel Owner");
     signedInAs(ANGEL);
-    await added({ examCode: "ME", examDate: "2027-02-08" });
+    await started({ examCode: "ME", examDate: "2027-02-08" });
 
     expect(await targetExams(ANGEL)).toMatchObject([{ examCode: "ME", selected: true }]);
     expect(await targetExams(BEA)).toEqual([]);
@@ -224,7 +235,40 @@ describe("onboarding", () => {
     ],
     ["no Exam at all", { examDate: "2027-04-18" }, "Pick one of the exams listed."],
   ])("refuses %s with a message, and adds nothing", async (_label, fields, error) => {
+    expect(await startCountdown(fields)).toEqual({ error });
     expect(await addExam(fields)).toEqual({ error });
+    expect(await targetExams()).toEqual([]);
+  });
+
+  // UAT M-08: "Start my countdown" didn't move on until a reload.
+  it("sends Home's “Start my countdown” to the action that answers on Home, with no redirect", async () => {
+    const user = userEvent.setup();
+    render(await home());
+    await user.click(screen.getByRole("button", { name: "Start my countdown" }));
+
+    await waitFor(async () =>
+      expect(await targetExams()).toMatchObject([{ examCode: "CE", selected: true }]),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start my countdown" })).toBeEnabled();
+  });
+
+  it("keeps the Exam and date picked, and says why, when “Start my countdown” is refused", async () => {
+    const user = userEvent.setup();
+    render(await home());
+    await user.click(screen.getByRole("radio", { name: "ME · Mechanical Engineering" }));
+    const date = screen.getByLabelText("Exam date");
+    await user.type(date, "2026-11-16");
+    // Sent as is, past the browser's own date check, as an older browser would.
+    const button = screen.getByRole("button", { name: "Start my countdown" });
+    fireEvent.submit(button.closest("form") as HTMLFormElement);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "That date has passed. Enter today’s date or a later one.",
+    );
+    expect(screen.getByRole("radio", { name: "ME · Mechanical Engineering" })).toBeChecked();
+    expect(date).toHaveValue("2026-11-16");
+    expect(screen.getByRole("button", { name: "Start my countdown" })).toBeEnabled();
     expect(await targetExams()).toEqual([]);
   });
 });

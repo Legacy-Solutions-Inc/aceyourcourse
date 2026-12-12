@@ -70,6 +70,7 @@ import {
   staffInput,
   swapped,
 } from "@/services/content-editor.core";
+import { COURSES_TAG } from "@/services/catalogue.tags";
 import { visibilityAfterRemoval } from "@/services/content.rules";
 import type { ContentVisibility } from "@/services/content.types";
 import type { Course, CourseModule, Lesson } from "@/services/courses.types";
@@ -426,7 +427,10 @@ export function courseEditorCalls(store: CourseEditorStore) {
     return { ok: true, src: found.publicUrl };
   }
 
-  /** Steps 4 and 5: saves under the lock, then deletes the covers nothing uses. */
+  /**
+   * Steps 4 and 5: saves under the lock, then deletes the covers nothing
+   * uses. It clears COURSES_TAG, so the action's answer carries the fresh page.
+   */
   async function saveThen<T>(
     key: CourseKey | null,
     plan: (current: CourseState | null, exams: CourseExamChoice[]) => CoursePlan<T>,
@@ -436,7 +440,7 @@ export function courseEditorCalls(store: CourseEditorStore) {
     if (!saved.ok) return saved;
     const unused = unusedCovers(saved.value).filter((src): src is string => src !== null);
     if (unused.length > 0) await store.removeCovers(unused);
-    return { ok: true, value: saved.value, tags: [] };
+    return { ok: true, value: saved.value, tags: [COURSES_TAG] };
   }
 
   /**

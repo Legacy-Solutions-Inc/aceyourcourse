@@ -178,7 +178,7 @@ describe.each(ADMIN_ARMS)("the Course builder ($name)", (arm) => {
       ]);
 
       const movedModules = await seam.moveCourseModule(EDITOR, steel.id, "up");
-      expect(movedModules).toEqual({ ok: true, value: [steel.id, concrete.id], tags: [] });
+      expect(movedModules).toEqual({ ok: true, value: [steel.id, concrete.id], tags: ["courses"] });
       expect((await seam.moveLesson(EDITOR, beams.id, "down")).ok).toBe(true);
       const toSteel = await seam.moveLessonToModule(EDITOR, { id: beams.id, module: steel.id });
       expect(toSteel.ok && toSteel.value.length).toBe(2);
@@ -206,6 +206,84 @@ describe.each(ADMIN_ARMS)("the Course builder ($name)", (arm) => {
         id,
         lessons: 3,
       });
+    });
+
+    // UAT V-01/V-02: a save that clears a cache tag brings the fresh page
+    // back in its own answer, so the screen never waits on a second read.
+    it("clears the courses cache tag on every Course save, and none on a refusal", async () => {
+      const COURSES = ["courses"];
+      const made = await seam.createCourse(EDITOR, NEW_COURSE);
+      expect(made).toMatchObject({ ok: true, tags: COURSES });
+      if (!made.ok) throw new Error("not made");
+      const id = made.value.id;
+      const opened = await courseOf(id);
+      const settings = await seam.updateCourse(
+        EDITOR,
+        { ...NEW_COURSE, id, title: "PSAD Masterclass 3" },
+        { savedAt: opened.stamp.savedAt },
+      );
+      expect(settings).toMatchObject({ ok: true, tags: COURSES });
+
+      const loads = await seam.createCourseModule(EDITOR, { course: id, title: "Loads" });
+      expect(loads).toMatchObject({ ok: true, tags: COURSES });
+      const steel = await newModule(id, "Steel");
+      if (!loads.ok) throw new Error("no module");
+      const renamed = await seam.renameCourseModule(
+        EDITOR,
+        { id: loads.value.id, title: "Dead loads" },
+        { savedAt: (await courseOf(id)).modules[0]?.stamp.savedAt ?? "" },
+      );
+      expect(renamed).toMatchObject({ ok: true, tags: COURSES });
+      expect(await seam.moveCourseModule(EDITOR, steel.id, "up")).toEqual({
+        ok: true,
+        value: [steel.id, loads.value.id],
+        tags: COURSES,
+      });
+
+      const lesson = await seam.createLesson(EDITOR, { module: loads.value.id, title: "Beams" });
+      expect(lesson).toMatchObject({ ok: true, tags: COURSES });
+      if (!lesson.ok) throw new Error("no lesson");
+      const columns = await newLesson(loads.value.id, "Columns");
+      expect(await seam.moveLesson(EDITOR, columns.id, "up")).toMatchObject({
+        ok: true,
+        tags: COURSES,
+      });
+      const saved = await seam.updateLesson(
+        EDITOR,
+        { id: lesson.value.id, title: "Beams in flexure", notes: "", freePreview: true },
+        { savedAt: lesson.value.stamp.savedAt },
+      );
+      expect(saved).toMatchObject({ ok: true, tags: COURSES });
+      expect(
+        await seam.moveLessonToModule(EDITOR, { id: columns.id, module: steel.id }),
+      ).toMatchObject({ ok: true, tags: COURSES });
+
+      await arm.setLessonState(lesson.value.id, "draft");
+      expect(await seam.setLessonPublished(EDITOR, lesson.value.id, true)).toMatchObject({
+        ok: true,
+        tags: COURSES,
+      });
+      expect(await seam.setCourseVisibility(EDITOR, id, true)).toEqual({
+        ok: true,
+        value: { visibility: "visible" },
+        tags: COURSES,
+      });
+      expect(await seam.setCourseVisibility(EDITOR, id, false)).toMatchObject({ tags: COURSES });
+      expect(await seam.setLessonPublished(EDITOR, lesson.value.id, false)).toMatchObject({
+        ok: true,
+        tags: COURSES,
+      });
+      const empty = await newModule(id, "Empty");
+      expect(await seam.deleteCourseModule(EDITOR, empty.id)).toMatchObject({
+        ok: true,
+        tags: COURSES,
+      });
+
+      // Refused saves change nothing and clear nothing.
+      expect(await seam.createCourseModule(EDITOR, { course: id, title: "" })).toMatchObject({
+        ok: false,
+      });
+      expect(await seam.setLessonPublished(EDITOR, columns.id, true)).not.toHaveProperty("tags");
     });
 
     it("lets an Owner build too, recording each change in Staff Activity", async () => {
@@ -325,7 +403,11 @@ describe.each(ADMIN_ARMS)("the Course builder ($name)", (arm) => {
         },
       ]);
       const shown = await appendedBy(() => seam.setCourseVisibility(EDITOR, id, true));
-      expect(shown.result).toEqual({ ok: true, value: { visibility: "visible" }, tags: [] });
+      expect(shown.result).toEqual({
+        ok: true,
+        value: { visibility: "visible" },
+        tags: ["courses"],
+      });
       expect(shown.appended).toMatchObject([{ entity: "course", action: "show" }]);
       // Hidden again, its Lesson can go back to a draft.
       expect((await seam.setCourseVisibility(EDITOR, id, false)).ok).toBe(true);

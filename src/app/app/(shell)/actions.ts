@@ -50,9 +50,30 @@ function redrawShell(): void {
 }
 
 /**
- * "Start my countdown" in onboarding, and "Add exam" in the add form: adds
- * the Exam to the Member's Target Exams, selects it and goes to Home. An Exam
- * they removed earlier comes back with the date it had, and Home says so.
+ * "Start my countdown" in onboarding, on Home: adds the Member's first Target
+ * Exam and selects it. Home is where the Member already is, so it answers
+ * there: redrawing the shell brings the dashboard back in this answer, with
+ * no redirect and no second request (UAT M-08). An Exam they removed earlier
+ * still goes to Home's note saying it came back with the date it had.
+ */
+export async function startCountdown(
+  _previous: ExamFormState,
+  formData: FormData,
+): Promise<ExamFormState> {
+  const member = await requireMember(paths.memberApp.home);
+  const result = await addTargetExam(member.userId, sent(formData));
+  if (!result.ok) return { error: TARGET_EXAM_REFUSALS[result.error] };
+
+  redrawShell();
+  const { targetExam, restored } = result.value;
+  if (restored) redirect(paths.memberApp.examRestored(targetExam.examCode));
+  return { error: null };
+}
+
+/**
+ * "Add exam" in the add form: adds the Exam to the Member's Target Exams,
+ * selects it and goes to Home. An Exam they removed earlier comes back with
+ * the date it had, and Home says so.
  */
 export async function addExam(
   _previous: ExamFormState,

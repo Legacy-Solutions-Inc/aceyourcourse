@@ -122,6 +122,38 @@ describe("ExamForm", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Already one of your exams");
     expect(date).toHaveAccessibleDescription(/Already one of your exams/);
   });
+
+  it("keeps the Exam and date picked after a refusal, with the button back", async () => {
+    const { user, date } = renderForm({ error: "That date has passed." });
+    await user.click(pill(/^ME/));
+    await user.type(date, "2027-02-08");
+    await user.click(screen.getByRole("button", { name: "Start my countdown" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("That date has passed.");
+    expect(pill(/^ME/)).toBeChecked();
+    expect(date).toHaveValue("2027-02-08");
+    expect(screen.getByRole("button", { name: "Start my countdown" })).toBeEnabled();
+  });
+
+  it("sends one add while the first is pending, however often it's clicked", async () => {
+    let answer: (state: ExamFormState) => void = () => {};
+    const action = vi.fn(
+      (_previous: ExamFormState, _formData: FormData) =>
+        new Promise<ExamFormState>((resolve) => (answer = resolve)),
+    );
+    const user = userEvent.setup();
+    render(
+      <ExamForm exams={[CE]} today={TODAY} submitLabel="Start my countdown" action={action} />,
+    );
+    const button = screen.getByRole("button", { name: "Start my countdown" });
+    await user.click(button);
+    expect(button).toBeDisabled();
+    await user.click(button);
+    expect(action).toHaveBeenCalledTimes(1);
+    answer({ error: "Already one of your exams" });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Already one of your exams");
+    expect(button).toBeEnabled();
+  });
 });
 
 describe("YourExams", () => {

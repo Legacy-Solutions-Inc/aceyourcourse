@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId, useState } from "react";
+import { type FormEvent, startTransition, useActionState, useId, useState } from "react";
 
 import type { ConsentFormState } from "@/app/app/consent/actions";
 import type { LegalVersions } from "@/content/legal/types";
@@ -33,8 +33,18 @@ export function ConsentForm({ versions, next, action }: ConsentFormProps) {
   const errorId = useId();
   const describedBy = state.error ? errorId : undefined;
 
+  // Sent from onSubmit, not the form's action: React resets a form after its
+  // action, which would untick the boxes when the send is refused. Agreed,
+  // the action redirects to `next`, rendered in the same answer.
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const data = new FormData(event.currentTarget);
+    startTransition(() => formAction(data));
+  }
+
   return (
-    <form action={formAction} className="flex flex-col gap-3.5">
+    <form onSubmit={submit} className="flex flex-col gap-3.5">
       <input type="hidden" name="next" value={next} />
       <input type="hidden" name="termsVersion" value={versions.terms} />
       <input type="hidden" name="privacyVersion" value={versions.privacy} />

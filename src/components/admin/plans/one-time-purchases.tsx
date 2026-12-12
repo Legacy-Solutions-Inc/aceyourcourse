@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { type FormEvent, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -92,7 +91,6 @@ function PurchaseRow({
   purchase: OneTimePurchase;
   actions: OneTimePurchaseActions;
 }) {
-  const router = useRouter();
   const [price, setPrice] = useState(
     purchase.priceCentavos === null ? "" : String(purchase.priceCentavos / 100),
   );
@@ -115,8 +113,8 @@ function PurchaseRow({
       // The price as saved, in whole pesos: "1,299" reads back as "1299".
       const saved = state.value.priceCentavos;
       if (saved !== null) setPrice(String(saved / 100));
+      // The save clears the courses tag, so its answer carried the fresh list.
       toast(`✓ ${purchase.title.toUpperCase()} · ${formatPeso(saved ?? 0)}`);
-      router.refresh();
     });
   }
 

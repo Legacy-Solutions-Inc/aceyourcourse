@@ -1,12 +1,13 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminActionState } from "@/lib/admin/action";
 import type { AdminLesson, AdminLessonPreview, AdminLessonUpload } from "@/services/admin.types";
 import type { Lesson } from "@/services/courses.types";
 
 import { CONCRETE, COURSE, OPENED } from "../../../../test/course-fixtures";
+import { endHangingRouterCalls, hangingRouterCall } from "../../../../test/hanging-router";
 import { LessonEditor, type LessonEditorActions, savedPositionsLine } from "./lesson-editor";
 
 // The Lesson editor (Phase 5, ticket 01): title, notes, Free Preview, Save,
@@ -68,10 +69,11 @@ function renderEditor(actions: Partial<LessonEditorActions> = {}, lesson: AdminL
 }
 
 beforeEach(() => {
-  push.mockClear();
-  refresh.mockClear();
+  push.mockReset();
+  refresh.mockReset();
   toast.mockClear();
 });
+afterEach(endHangingRouterCalls);
 
 describe("LessonEditor", () => {
   it("shows the Lesson with no video, its notes and Free Preview", () => {
@@ -102,7 +104,27 @@ describe("LessonEditor", () => {
         expected: { savedAt: OPENED.savedAt },
       },
     );
-    expect(refresh).toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  // UAT V-02: Save and Publish stayed on "Saving…" until a second read ended.
+  it("comes back from Save and Publish once each answers, with no refresh pinning them", async () => {
+    refresh.mockImplementation(hangingRouterCall);
+    const user = userEvent.setup();
+    renderEditor({
+      saveLessonPublished: vi.fn(async (): Promise<AdminActionState<AdminLesson>> => ({
+        status: "saved",
+        value: { ...BEAMS, state: "published" },
+      })),
+    });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(toast).toHaveBeenCalledWith("✓ SAVED · BEAMS IN FLEXURE");
+    expect(await screen.findByRole("button", { name: "Save" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Publish lesson" }));
+    expect(toast).toHaveBeenCalledWith("✓ PUBLISHED");
+    expect(screen.getByRole("button", { name: "Publish lesson" })).toBeEnabled();
+    expect(screen.queryByText("Saving…")).not.toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("shows why Publish was refused: the Lesson has no video", async () => {
@@ -114,6 +136,8 @@ describe("LessonEditor", () => {
       { input: { id: BEAMS.id, published: true } },
     );
     expect(screen.getByText("ADD A VIDEO BEFORE PUBLISHING")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Publish lesson" })).toBeEnabled();
     expect(refresh).not.toHaveBeenCalled();
   });
 

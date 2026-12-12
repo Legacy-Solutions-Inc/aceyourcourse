@@ -134,6 +134,38 @@ describe("ConsentScreen", () => {
     await user.click(agree());
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Tick both boxes to agree.");
+    // Nothing stays pending, and the boxes stay as the Member ticked them.
+    expect(termsBox()).toBeChecked();
+    expect(privacyBox()).toBeChecked();
+    expect(agree()).toBeEnabled();
+  });
+
+  it("disables “Agree and continue” while it's sending, so a second click sends nothing", async () => {
+    const user = userEvent.setup();
+    let answer: (state: ConsentFormState) => void = () => {};
+    const action = vi.fn(
+      (_: ConsentFormState, __: FormData) =>
+        new Promise<ConsentFormState>((resolve) => (answer = resolve)),
+    );
+    render(
+      <ConsentScreen
+        status="first-time"
+        versions={{ terms: "2.0", privacy: "2.1" }}
+        next="/app/library"
+        outdated={false}
+        action={action}
+        signOutAction={vi.fn(async () => {})}
+      />,
+    );
+    await user.click(termsBox());
+    await user.click(privacyBox());
+    await user.click(agree());
+    expect(agree()).toBeDisabled();
+    await user.click(agree());
+    expect(action).toHaveBeenCalledTimes(1);
+    answer({ error: "Tick both boxes to agree." });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Tick both boxes to agree.");
+    expect(agree()).toBeEnabled();
   });
 
   it.each([
