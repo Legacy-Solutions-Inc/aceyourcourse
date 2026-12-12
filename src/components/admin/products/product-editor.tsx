@@ -24,6 +24,7 @@ import { formatAsOfDate } from "@/lib/admin/time";
 import { photoUploadBlocker } from "@/lib/admin/photo-rules";
 import { productFormatLabel } from "@/lib/catalogue/format";
 import { variationLabel } from "@/lib/catalogue/price";
+import { siteAddress } from "@/lib/get-site-url";
 import { cn } from "@/lib/utils";
 import { paths } from "@/paths";
 import {
@@ -437,7 +438,7 @@ function ProductFields({
         />
         {slug ? (
           <p className="font-mono text-[11px] text-muted-foreground">
-            PAGE ADDRESS · aceyourcourse.ph{paths.products.details(slug)}
+            PAGE ADDRESS · {siteAddress(paths.products.details(slug))}
           </p>
         ) : (
           <p className="font-mono text-[11px] text-muted-foreground">

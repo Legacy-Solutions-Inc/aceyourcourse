@@ -1,4 +1,5 @@
 import { MAX_QUERY_LENGTH } from "@/lib/catalogue/product-filters";
+import { siteAddress } from "@/lib/get-site-url";
 import { paths } from "@/paths";
 import type { AdminFaqList, FaqListQuery } from "@/services/admin.types";
 import { FAQ_GROUP_TITLES } from "@/services/catalogue.schema";
@@ -69,5 +70,5 @@ export function faqMeta(faq: Faq, searching: boolean): string {
     .join(" · ");
 }
 
-/** Pure: an FAQ's deep link as the editor shows it: "aceyourcourse.ph/faq#faq-posters". */
-export const faqAddress = (slug: string) => `aceyourcourse.ph${paths.faq}#faq-${slug}`;
+/** Pure: an FAQ's deep link as the editor shows it: "www.aceyourcourse.com/faq#faq-posters". */
+export const faqAddress = (slug: string) => siteAddress(`${paths.faq}#faq-${slug}`);

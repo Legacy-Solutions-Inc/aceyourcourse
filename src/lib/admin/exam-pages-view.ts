@@ -1,5 +1,6 @@
 import { ABOUT_SECTIONS, isAboutSection } from "@/lib/catalogue/about-content";
 import { productListHref } from "@/lib/admin/product-list";
+import { siteAddress } from "@/lib/get-site-url";
 import { isCalendarDate } from "@/lib/manila-time";
 import { paths } from "@/paths";
 import { productCount } from "@/services/admin.schema";
@@ -114,8 +115,8 @@ export function examPagesHref({
   return search ? `${paths.admin.examPages}?${search}` : paths.admin.examPages;
 }
 
-/** Pure: PAGE ADDRESS, as the mockup shows it: "aceyourcourse.ph/exams/ce". */
-export const examPageAddress = (code: string) => `aceyourcourse.ph${paths.exams.details(code)}`;
+/** Pure: PAGE ADDRESS, e.g. "www.aceyourcourse.com/exams/ce". */
+export const examPageAddress = (code: string) => siteAddress(paths.exams.details(code));
 
 /**
  * The note over a NOT ON SITE Exam's chips (ticket 25): what Staff turn on,

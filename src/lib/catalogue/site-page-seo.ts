@@ -6,6 +6,7 @@ import { faqPageCopy } from "@/content/faq-page";
 import { homeCopy } from "@/content/home";
 import { productsPageCopy } from "@/content/products-page";
 import { reviewsPageCopy } from "@/content/reviews-page";
+import { siteAddress } from "@/lib/get-site-url";
 import { paths } from "@/paths";
 import { getSitePage } from "@/services/catalogue";
 import { sitePageDefaults } from "@/services/catalogue.schema";
@@ -36,9 +37,8 @@ export const SITE_PAGE_DEFAULTS: Record<
   },
 };
 
-/** Pure: PAGE ADDRESS, as the Admin shows it: "aceyourcourse.ph/about", and the root for Home. */
-export const sitePageAddress = (page: SitePageKey) =>
-  `aceyourcourse.ph${SITE_PAGE_DEFAULTS[page].path}`;
+/** Pure: PAGE ADDRESS, as the Admin shows it: "www.aceyourcourse.com/about", and the bare host for Home. */
+export const sitePageAddress = (page: SitePageKey) => siteAddress(SITE_PAGE_DEFAULTS[page].path);
 
 /** Pure: the title and description the page shows: Staff's, or today's text when blank. */
 export function sitePageSeo(page: Pick<SitePage, "page" | "seoTitle" | "seoDescription">): {

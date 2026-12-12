@@ -76,7 +76,7 @@ type SeoForm = Pick<
 
 export interface SeoFieldsProps {
   form: SeoForm;
-  /** PAGE ADDRESS, e.g. "aceyourcourse.ph/exams/ce". */
+  /** PAGE ADDRESS, e.g. "www.aceyourcourse.com/exams/ce". */
   address: string;
   /** What the page shows for a blank field, shown as its placeholder. */
   defaults: { title: string; description: string };

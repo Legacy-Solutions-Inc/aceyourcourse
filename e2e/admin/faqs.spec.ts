@@ -1,6 +1,7 @@
 import { expect as baseExpect, type Page, test } from "@playwright/test";
 
 import { paths } from "../../src/paths";
+import { BASE_URL } from "../server";
 import { resetSampleData, signInAs } from "./helpers";
 
 // The FAQS tab on sample data (ticket 08): an Editor adds an FAQ to Buying
@@ -10,6 +11,9 @@ import { resetSampleData, signInAs } from "./helpers";
 
 // Sign-in redirects and first visits wait for a dev server compiling routes.
 const expect = baseExpect.configure({ timeout: 15_000 });
+
+/** The site's host, as the Admin shows it in a page's address. */
+const HOST = new URL(BASE_URL).host;
 
 const SAVED = "✓ SAVED · LIVE ON THE FAQ PAGE";
 const QUESTION = "Can I pay by GCash?";
@@ -76,9 +80,7 @@ test("adds an FAQ to Buying with a Review quote: last in Buying on /faq, credite
   await form.getByLabel("QUESTION", { exact: true }).fill(QUESTION);
   await form.getByLabel("ANSWER", { exact: true }).fill(ANSWER);
   await expect(form.getByText("120 / 400 CHARACTERS")).toBeVisible();
-  await expect(
-    form.getByText("DEEP LINK · aceyourcourse.ph/faq#faq-can-i-pay-by-gcash"),
-  ).toBeVisible();
+  await expect(form.getByText(`DEEP LINK · ${HOST}/faq#faq-can-i-pay-by-gcash`)).toBeVisible();
   await form.getByLabel("FIND A REVIEW TO QUOTE").fill("glossy");
   await form.getByRole("button", { name: /^Quote this review: “Glossy type yung paper/ }).click();
   await form.getByLabel("QUOTE FROM A REAL REVIEW").fill(QUOTE);

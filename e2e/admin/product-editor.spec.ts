@@ -9,6 +9,7 @@ import {
 import { formatAsOfDate } from "../../src/lib/admin/time";
 import { manilaDate } from "../../src/lib/manila-time";
 import { paths } from "../../src/paths";
+import { BASE_URL } from "../server";
 import { resetSampleData, signInAs } from "./helpers";
 
 // The Product editor on sample data (ticket 05): an Editor changes a Product
@@ -17,6 +18,9 @@ import { resetSampleData, signInAs } from "./helpers";
 
 // Sign-in redirects and first visits wait for a dev server compiling routes.
 const expect = baseExpect.configure({ timeout: 15_000 });
+
+/** The site's host, as the Admin shows it in a page's address. */
+const HOST = new URL(BASE_URL).host;
 
 const CARDS = {
   id: "prd-001",
@@ -176,9 +180,7 @@ test("a new Coming Soon Product saves with no price, at a fixed address, in the 
 
   await expect(page).toHaveURL(/\/admin\/products\?product=prd-[0-9a-f]{8}$/);
   await expect(saveState(page)).toHaveText(SAVED);
-  await expect(
-    editor(page).getByText("PAGE ADDRESS · aceyourcourse.ph/products/mt-notebook"),
-  ).toBeVisible();
+  await expect(editor(page).getByText(`PAGE ADDRESS · ${HOST}/products/mt-notebook`)).toBeVisible();
   await expect(page.getByRole("region", { name: "Products" })).toContainText("MT Notebook");
 
   // The address stays when the name changes.
@@ -186,9 +188,7 @@ test("a new Coming Soon Product saves with no price, at a fixed address, in the 
   await save(page);
   await expect(saveState(page)).toHaveText(SAVED);
   await page.reload();
-  await expect(
-    editor(page).getByText("PAGE ADDRESS · aceyourcourse.ph/products/mt-notebook"),
-  ).toBeVisible();
+  await expect(editor(page).getByText(`PAGE ADDRESS · ${HOST}/products/mt-notebook`)).toBeVisible();
 
   await page.goto(paths.products.list);
   const comingSoon = page.getByRole("region", { name: "Coming soon" });

@@ -16,6 +16,9 @@ import { CATALOGUE_SEED } from "@/services/mock/catalogue";
 
 import { EditProduct, NewProduct, type ProductEditorActions } from "./product-editor";
 
+// The production site URL, set before the environment is read at import.
+vi.hoisted(() => vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://www.aceyourcourse.com"));
+
 // The Product editor, saving through stub Server Actions that answer as
 // adminAction would. The router is the framework boundary, so it's replaced.
 const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn() }));
@@ -101,7 +104,7 @@ describe("EditProduct", () => {
     expect(screen.getByRole("combobox", { name: "FORMAT" })).toHaveDisplayValue("Posters");
     expect(screen.getByRole("button", { name: "PSAD", pressed: true })).toBeInTheDocument();
     expect(
-      screen.getByText("PAGE ADDRESS · aceyourcourse.ph/products/ultimate-ce-posters-2-0"),
+      screen.getByText("PAGE ADDRESS · www.aceyourcourse.com/products/ultimate-ce-posters-2-0"),
     ).toBeInTheDocument();
     expect(screen.getByText("2 photos · drag to reorder")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /View page ↗/ })).toHaveAttribute(

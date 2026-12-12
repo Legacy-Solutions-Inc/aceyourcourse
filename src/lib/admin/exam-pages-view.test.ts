@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { AdminExamPage } from "@/services/admin.types";
 import { examPageDefaults } from "@/services/catalogue.schema";
@@ -16,6 +16,9 @@ import {
   parseExamPagesParams,
   shareImageWarning,
 } from "./exam-pages-view";
+
+// The production site URL, set before the environment is read at import.
+vi.hoisted(() => vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://www.aceyourcourse.com"));
 
 // Pages & promo's URL, its SECTIONS · SHOW OR HIDE list and its
 // warnings (BUILD-MAP §3.2; CONVENTIONS §2: ?exam=ce&section=header,
@@ -200,8 +203,8 @@ describe("aboutSectionRows", () => {
 });
 
 describe("examPageAddress", () => {
-  it("is the page's address on the site, as the mockup shows it", () => {
-    expect(examPageAddress("CE")).toBe("aceyourcourse.ph/exams/ce");
+  it("is the page's address on the real site", () => {
+    expect(examPageAddress("CE")).toBe("www.aceyourcourse.com/exams/ce");
   });
 });
 
