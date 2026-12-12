@@ -37,7 +37,8 @@ import type { Member, MemberNotice, NoticeKind } from "@/services/member.types";
 //   also holds (a late payment), since the Member paid for it.
 //
 // Each writes the Ownership, the Target Exam, the notice and Staff Activity
-// (entity "course-ownership"), all or nothing. Nothing is emailed.
+// (entity "course-ownership"), all or nothing. Nothing is emailed. Each asks
+// for a reason, kept only in the Staff Activity record's after.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const FORBIDDEN = "ONLY AN OWNER CAN GIVE OR REMOVE A COURSE";
@@ -138,22 +139,22 @@ const refuse = (error: AdminError) => ({ write: null, result: refused(error) });
 
 /** The Admin seam's "Give Course" and "Remove Course", over an arm's store. */
 export function courseGiftCalls(store: CourseGiftStore) {
-  /** The Owner check and the input; gives the refusal, or the Member and Course ids. */
+  /** The Owner check and the input; gives the refusal, or the Member and Course ids and the reason. */
   function checked(
     actor: StaffActor,
     sent: CourseOwnershipInput,
-  ): { refusal: AdminResult<never> } | { userId: string; courseId: string } {
+  ): { refusal: AdminResult<never> } | { userId: string; courseId: string; reason: string } {
     const role = roleRefusal(actor, "owner", FORBIDDEN);
     if (role) return { refusal: refused(role) };
     const parsed = courseOwnershipInputSchema.safeParse(sent);
     if (!parsed.success) return { refusal: refused(invalidInput(parsed.error)) };
-    const { userId, courseId } = parsed.data;
+    const { userId, courseId, reason } = parsed.data;
     if (!memberIdSchema.safeParse(userId).success) return { refusal: NOT_FOUND };
     // Any other id names no Course: refused on the field, as a Course not sold separately is.
     if (!courseIdSchema.safeParse(courseId).success) {
       return { refusal: refused(NOT_A_COURSE_TO_GIVE) };
     }
-    return { userId, courseId };
+    return { userId, courseId, reason };
   }
 
   async function giveCourse(
@@ -162,7 +163,7 @@ export function courseGiftCalls(store: CourseGiftStore) {
   ): Promise<AdminResult<CourseOwnershipChange>> {
     const checks = checked(actor, sent);
     if ("refusal" in checks) return checks.refusal;
-    const { userId, courseId } = checks;
+    const { userId, courseId, reason } = checks;
     const now = new Date();
     const result = await store.withMemberCourse(userId, courseId, (holding) => {
       const { member, course, ownership } = holding;
@@ -187,7 +188,7 @@ export function courseGiftCalls(store: CourseGiftStore) {
             courseOwnershipEntityId(userId, courseId),
             "give-course",
             null,
-            { email, courseId, course: course.title, since, targetExam },
+            { email, courseId, course: course.title, since, targetExam, reason },
           ),
         },
         result: saved({ userId, courseId, course: course.title, since, targetExam }),
@@ -202,7 +203,7 @@ export function courseGiftCalls(store: CourseGiftStore) {
   ): Promise<AdminResult<CourseOwnershipChange>> {
     const checks = checked(actor, sent);
     if ("refusal" in checks) return checks.refusal;
-    const { userId, courseId } = checks;
+    const { userId, courseId, reason } = checks;
     const now = new Date();
     const result = await store.withMemberCourse(userId, courseId, (holding) => {
       const { member, course, ownership, paidOrders } = holding;
@@ -228,7 +229,7 @@ export function courseGiftCalls(store: CourseGiftStore) {
             courseOwnershipEntityId(userId, courseId),
             "remove-course",
             { email, courseId, course: course.title, since: ownership.since },
-            null,
+            { reason },
           ),
         },
         result: saved({ userId, courseId, course: course.title, since: null, targetExam: null }),

@@ -105,7 +105,7 @@ export async function studyEverything(
     tokenHash: token.repeat(64),
     deviceLabel: "Chrome on Android",
   });
-  const given = await arm.seam.giveCourse(OWNER, { userId, courseId: HPGE });
+  const given = await arm.seam.giveCourse(OWNER, { userId, courseId: HPGE, reason: "Goodwill" });
   if (!given.ok) throw new Error(`Not given: ${JSON.stringify(given)}`);
 
   const access: MemberAccess = {

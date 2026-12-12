@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   cardFormSchema,
+  courseOwnershipInputSchema,
   endAccessInputSchema,
   extendAccessInputSchema,
   fieldErrorsOf,
@@ -248,6 +249,27 @@ describe("the Access Pass inputs", () => {
       expect(
         errorsOf(endAccessInputSchema.safeParse({ userId: BEA, examCode: "CE", reason })),
       ).toEqual({ reason: [expect.any(String)] });
+    });
+  });
+
+  describe("courseOwnershipInputSchema", () => {
+    const course = { userId: BEA, courseId: "7b2f3e4d-5c6b-4a7f-9e8d-0c1b2a3f4e5d" };
+
+    it("takes the Member, the Course and a reason of up to 500 characters, trimmed", () => {
+      expect(
+        courseOwnershipInputSchema.parse({ ...course, reason: ` ${"x".repeat(500)} ` }),
+      ).toEqual({ ...course, reason: "x".repeat(500) });
+    });
+
+    it.each([
+      ["no reason", undefined, "ENTER A REASON · IT’S SAVED IN STAFF ACTIVITY"],
+      ["an empty reason", "", "ENTER A REASON · IT’S SAVED IN STAFF ACTIVITY"],
+      ["a reason of spaces", "  ", "ENTER A REASON · IT’S SAVED IN STAFF ACTIVITY"],
+      ["a reason over 500 characters", "x".repeat(501), "KEEP THE REASON TO 500 CHARACTERS"],
+    ])("refuses %s on the reason field", (_, reason, message) => {
+      expect(errorsOf(courseOwnershipInputSchema.safeParse({ ...course, reason }))).toEqual({
+        reason: [message],
+      });
     });
   });
 });

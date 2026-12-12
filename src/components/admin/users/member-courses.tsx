@@ -7,11 +7,13 @@ import {
   AdminDialogButton,
   AdminDialogButtons,
 } from "@/components/admin/admin-dialog";
+import { AdminTextField } from "@/components/admin/admin-text-field";
 import { useStaffAction } from "@/components/admin/settings/use-staff-action";
 import type { AdminAction } from "@/lib/admin/action";
 import { refusalText, UNREACHABLE } from "@/lib/admin/users-refusal";
 import { passEndDate as manilaDay } from "@/lib/member-app/access";
 import { cn } from "@/lib/utils";
+import { courseOwnershipInputSchema, fieldErrorsOf } from "@/services/admin.schema";
 import type { CourseOwnershipChange } from "@/services/admin.types";
 import type { OwnedCourse } from "@/services/member.types";
 
@@ -39,6 +41,7 @@ interface MemberCoursesProps {
 
 type Open = { action: "give" } | { action: "remove"; course: OwnedCourse } | null;
 type Notice = { tone: "done" | "refused"; text: string };
+type FieldErrors = Partial<Record<"courseId" | "reason", string>>;
 
 const label = "font-mono text-[11px] font-bold tracking-[0.06em]";
 const smallButton =
@@ -53,17 +56,19 @@ const sourceOf = ({ orderReference }: OwnedCourse) => orderReference ?? "GIVEN B
  * COURSES on a Member's detail page (Phase 5, ticket 07; story 172): each
  * Course they own, since when (Manila) and its source, "Remove…" on a given
  * one only (a paid one goes by a full refund in PayMongo), then "Give
- * Course…" with the separately sold Courses they don't own. The server
- * decides everything (Owners only, which Courses, who owns what); this panel
- * only shows what it read and answered, then reads the page again. The
- * Member gets an in-app notice, never an email.
+ * Course…" with the separately sold Courses they don't own. Each asks for a
+ * reason that Staff Activity keeps, checked here and again on the server.
+ * The server decides everything (Owners only, which Courses, who owns what);
+ * this panel only shows what it read and answered, then reads the page again.
+ * The Member gets an in-app notice, never an email.
  */
 export function MemberCourses({ member, courses, soldSeparately, actions }: MemberCoursesProps) {
   const { pending, run } = useStaffAction();
   const [open, setOpen] = useState<Open>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [courseError, setCourseError] = useState<string | undefined>();
+  const [errors, setErrors] = useState<FieldErrors>({});
   const [failed, setFailed] = useState(false);
+  const [reason, setReason] = useState("");
   const owned = new Set(courses.map(({ courseId }) => courseId));
   const toGive = soldSeparately.filter(({ id }) => !owned.has(id));
   const [giving, setGiving] = useState(toGive[0]?.id ?? "");
@@ -74,10 +79,18 @@ export function MemberCourses({ member, courses, soldSeparately, actions }: Memb
 
   function start(next: NonNullable<Open>) {
     setNotice(null);
-    setCourseError(undefined);
+    setErrors({});
     setFailed(false);
+    setReason("");
     if (next.action === "give") setGiving(toGive[0]?.id ?? "");
     setOpen(next);
+  }
+
+  /** Shows each field's first message under it; false when none of the dialog's fields has one. */
+  function showErrors(fieldErrors: Record<string, string[]>) {
+    const shown = { courseId: fieldErrors.courseId?.[0], reason: fieldErrors.reason?.[0] };
+    setErrors(shown);
+    return Boolean(shown.courseId ?? shown.reason);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -85,19 +98,18 @@ export function MemberCourses({ member, courses, soldSeparately, actions }: Memb
     if (!open || pending) return;
     const action = open.action;
     const courseId = open.action === "give" ? giving : open.course.courseId;
-    setCourseError(undefined);
+    const input = { userId: member.userId, courseId, reason };
+    setErrors({});
     setFailed(false);
-    run(actions[action], { userId: member.userId, courseId }, (state) => {
+    const checked = courseOwnershipInputSchema.safeParse(input);
+    if (!checked.success && showErrors(fieldErrorsOf(checked.error))) return;
+    run(actions[action], input, (state) => {
       if (state.status === "failed") {
         setFailed(true);
         return;
       }
       if (state.status === "refused") {
-        const field = state.error.kind === "invalid" ? state.error.fieldErrors.courseId?.[0] : null;
-        if (field) {
-          setCourseError(field);
-          return;
-        }
+        if (state.error.kind === "invalid" && showErrors(state.error.fieldErrors)) return;
         setNotice({ tone: "refused", text: refusalText(state.error) });
       } else if (state.status === "saved") {
         const title = state.value.course.toUpperCase();
@@ -222,8 +234,8 @@ export function MemberCourses({ member, courses, soldSeparately, actions }: Memb
                 id={selectId}
                 name="courseId"
                 value={giving}
-                aria-invalid={courseError ? true : undefined}
-                aria-describedby={courseError ? `${selectId}-error` : undefined}
+                aria-invalid={errors.courseId ? true : undefined}
+                aria-describedby={errors.courseId ? `${selectId}-error` : undefined}
                 onChange={(event) => setGiving(event.target.value)}
                 className="w-full min-w-0 border-[1.5px] bg-white px-2.5 py-2.25 font-mono text-[13px] text-foreground aria-invalid:border-destructive"
               >
@@ -233,16 +245,25 @@ export function MemberCourses({ member, courses, soldSeparately, actions }: Memb
                   </option>
                 ))}
               </select>
-              {courseError ? (
+              {errors.courseId ? (
                 <p
                   id={`${selectId}-error`}
                   className="font-mono text-[11px] font-medium text-destructive"
                 >
-                  {courseError}
+                  {errors.courseId}
                 </p>
               ) : null}
             </div>
           ) : null}
+          <AdminTextField
+            label="REASON · SAVED IN STAFF ACTIVITY"
+            name="reason"
+            autoComplete="off"
+            placeholder={removing ? "e.g. Given by mistake" : "e.g. Goodwill after a complaint"}
+            value={reason}
+            error={errors.reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
           {failed ? (
             <p role="alert" className="text-sm font-semibold text-destructive">
               {UNREACHABLE}

@@ -437,11 +437,13 @@ export const endAccessInputSchema = z.object({
 
 /**
  * "Give Course" and "Remove Course" (Phase 5, ticket 07): the Member and the
- * Course, any text, so an id that isn't one answers not-found or a refusal.
+ * Course, any text, so an id that isn't one answers not-found or a refusal,
+ * and why.
  */
 export const courseOwnershipInputSchema = z.object({
   userId: passMemberId,
   courseId: z.string().max(100),
+  reason: reasonSchema,
 });
 
 export type CourseOwnershipInput = z.input<typeof courseOwnershipInputSchema>;

@@ -297,10 +297,14 @@ const REGISTRY: Record<string, Record<string, Entry>> = {
       }),
     ),
     giveMemberCourse: owner(() =>
-      users.giveMemberCourse(IDLE, { input: { userId: BEA.userId, courseId: PSAD_COURSE } }),
+      users.giveMemberCourse(IDLE, {
+        input: { userId: BEA.userId, courseId: PSAD_COURSE, reason: "Goodwill" },
+      }),
     ),
     removeMemberCourse: owner(() =>
-      users.removeMemberCourse(IDLE, { input: { userId: BEA.userId, courseId: HPGE_COURSE } }),
+      users.removeMemberCourse(IDLE, {
+        input: { userId: BEA.userId, courseId: HPGE_COURSE, reason: "Given by mistake" },
+      }),
     ),
     deleteAccount: owner(() =>
       users.deleteAccount(IDLE, {

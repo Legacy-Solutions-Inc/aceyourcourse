@@ -83,6 +83,7 @@ function renderPanel({
 const section = () => screen.getByRole("region", { name: "COURSES" });
 const row = (title: string) => within(section()).getByRole("listitem", { name: title });
 const dialog = () => screen.getByRole("dialog");
+const reasonField = () => within(dialog()).getByLabelText("REASON · SAVED IN STAFF ACTIVITY");
 const status = () => within(section()).getByRole("status");
 
 describe("MemberCourses", () => {
@@ -139,18 +140,80 @@ describe("MemberCourses", () => {
       expect(actions.give).not.toHaveBeenCalled();
     });
 
-    it("sends the Member and the Course, then says what was given", async () => {
+    it("sends the Member, the Course and the reason, then says what was given", async () => {
       const { user, actions } = renderPanel();
       await user.click(screen.getByRole("button", { name: "Give Course…" }));
+      await user.type(reasonField(), "Goodwill");
       await user.click(within(dialog()).getByRole("button", { name: "Give Course" }));
 
       expect(actions.give).toHaveBeenCalledWith(
         { status: "idle" },
-        { input: { userId: BEA.userId, courseId: STRUCTURES } },
+        { input: { userId: BEA.userId, courseId: STRUCTURES, reason: "Goodwill" } },
       );
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(status()).toHaveTextContent("✓ GAVE THE STRUCTURES BOOTCAMP · NO PAYMENT COLLECTED");
       expect(refresh).toHaveBeenCalled();
+    });
+
+    it.each([
+      ["blank", "", "ENTER A REASON · IT’S SAVED IN STAFF ACTIVITY"],
+      ["spaces", "   ", "ENTER A REASON · IT’S SAVED IN STAFF ACTIVITY"],
+      ["501 characters", "x".repeat(501), "KEEP THE REASON TO 500 CHARACTERS"],
+    ])(
+      "refuses a reason of %s before sending, under the field, keeping the Course",
+      async (_, reason, message) => {
+        const { user, actions } = renderPanel({ courses: [] });
+        await user.click(screen.getByRole("button", { name: "Give Course…" }));
+        await user.selectOptions(
+          within(dialog()).getByRole("combobox", { name: "COURSE" }),
+          STRUCTURES,
+        );
+        if (reason) {
+          await user.click(reasonField());
+          await user.paste(reason);
+        }
+        await user.click(within(dialog()).getByRole("button", { name: "Give Course" }));
+
+        expect(reasonField()).toHaveAccessibleDescription(message);
+        expect(within(dialog()).getByRole("combobox", { name: "COURSE" })).toHaveValue(STRUCTURES);
+        expect(actions.give).not.toHaveBeenCalled();
+      },
+    );
+
+    it("shows the server's refusal of the reason under it, keeping the Course and the text", async () => {
+      const { user } = renderPanel({
+        courses: [],
+        answer: {
+          status: "refused",
+          error: {
+            kind: "invalid",
+            fieldErrors: { reason: ["ENTER A REASON · IT’S SAVED IN STAFF ACTIVITY"] },
+          },
+        },
+      });
+      await user.click(screen.getByRole("button", { name: "Give Course…" }));
+      await user.selectOptions(
+        within(dialog()).getByRole("combobox", { name: "COURSE" }),
+        STRUCTURES,
+      );
+      await user.type(reasonField(), "Goodwill");
+      await user.click(within(dialog()).getByRole("button", { name: "Give Course" }));
+
+      expect(reasonField()).toHaveAccessibleDescription(
+        "ENTER A REASON · IT’S SAVED IN STAFF ACTIVITY",
+      );
+      expect(reasonField()).toHaveValue("Goodwill");
+      expect(within(dialog()).getByRole("combobox", { name: "COURSE" })).toHaveValue(STRUCTURES);
+    });
+
+    it("starts each dialog with an empty reason", async () => {
+      const { user } = renderPanel();
+      await user.click(screen.getByRole("button", { name: "Give Course…" }));
+      await user.type(reasonField(), "Goodwill");
+      await user.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+      await user.click(screen.getByRole("button", { name: "Remove… HPGE Crash Course" }));
+
+      expect(reasonField()).toHaveValue("");
     });
 
     it("shows a refusal on the Course next to it, keeping the dialog open", async () => {
@@ -166,6 +229,7 @@ describe("MemberCourses", () => {
         },
       });
       await user.click(screen.getByRole("button", { name: "Give Course…" }));
+      await user.type(reasonField(), "Goodwill");
       await user.click(within(dialog()).getByRole("button", { name: "Give Course" }));
 
       expect(
@@ -185,6 +249,7 @@ describe("MemberCourses", () => {
         },
       });
       await user.click(screen.getByRole("button", { name: "Give Course…" }));
+      await user.type(reasonField(), "Goodwill");
       await user.click(within(dialog()).getByRole("button", { name: "Give Course" }));
 
       expect(screen.queryByRole("dialog")).toBeNull();
@@ -195,7 +260,7 @@ describe("MemberCourses", () => {
   });
 
   describe("Remove Course", () => {
-    it("asks first, then sends the Member and the Course and says it was removed", async () => {
+    it("asks first, then sends the Member, the Course and the reason and says it was removed", async () => {
       const { user, actions } = renderPanel({
         answer: {
           status: "saved",
@@ -209,19 +274,32 @@ describe("MemberCourses", () => {
       expect(dialog()).toHaveAccessibleName("Remove the HPGE Crash Course from Bea?");
       expect(dialog()).toHaveTextContent("in-app notice");
       expect(dialog()).toHaveTextContent("Lesson progress stays");
+      await user.type(reasonField(), "Given by mistake");
       await user.click(within(dialog()).getByRole("button", { name: "Remove Course" }));
 
       expect(actions.remove).toHaveBeenCalledWith(
         { status: "idle" },
-        { input: { userId: BEA.userId, courseId: HPGE } },
+        { input: { userId: BEA.userId, courseId: HPGE, reason: "Given by mistake" } },
       );
       expect(status()).toHaveTextContent("✓ REMOVED THE HPGE CRASH COURSE");
+    });
+
+    it("refuses a blank reason before sending, under the field", async () => {
+      const { user, actions } = renderPanel();
+      await user.click(screen.getByRole("button", { name: "Remove… HPGE Crash Course" }));
+      await user.click(within(dialog()).getByRole("button", { name: "Remove Course" }));
+
+      expect(reasonField()).toHaveAccessibleDescription(
+        "ENTER A REASON · IT’S SAVED IN STAFF ACTIVITY",
+      );
+      expect(actions.remove).not.toHaveBeenCalled();
     });
   });
 
   it("says nothing changed when the server can't be reached", async () => {
     const { user } = renderPanel({ answer: { status: "failed" } });
     await user.click(screen.getByRole("button", { name: "Give Course…" }));
+    await user.type(reasonField(), "Goodwill");
     await user.click(within(dialog()).getByRole("button", { name: "Give Course" }));
 
     expect(within(dialog()).getByRole("alert")).toHaveTextContent(
