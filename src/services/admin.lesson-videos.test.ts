@@ -364,6 +364,41 @@ describe.each(ADMIN_ARMS)("Lesson videos ($name)", (arm) => {
       expect(video.deleted).toEqual([old]);
     });
 
+    it.each([
+      [undefined, "THE VIDEO SERVICE DIDN’T ANSWER · TRY AGAIN"],
+      [
+        "quota",
+        "The video service refused the upload: its storage or quota is full. Check the VdoCipher account.",
+      ],
+      [
+        "unauthorised",
+        "The video service refused the upload: it didn’t accept the API key. Check the VdoCipher account.",
+      ],
+    ] as const)(
+      "changes nothing when the service refuses the replacement (%s), and says so",
+      async (reason, formError) => {
+        const { lesson } = await freshLesson();
+        const ready = await started(lesson);
+        video.finish(ready, 600);
+        await seam.checkLessonVideo(EDITOR, lesson, video);
+        await seam.setLessonPublished(EDITOR, lesson, true);
+        const before = await lessonOf(lesson);
+        expect(before).toMatchObject({ state: "published", videoId: ready, videoSeconds: 600 });
+
+        video.refusePermissions(reason);
+        const { result, appended } = await appendedBy(() =>
+          seam.startLessonUpload(EDITOR, mp4(lesson), video),
+        );
+        expect(result).toEqual({
+          ok: false,
+          error: { kind: "invalid", fieldErrors: {}, formError },
+        });
+        expect(appended).toEqual([]);
+        expect(await lessonOf(lesson)).toEqual(before);
+        expect(video.deleted).toEqual([]);
+      },
+    );
+
     it("keeps the old video when the replacement's upload fails, and can still be published", async () => {
       const { lesson } = await freshLesson();
       await arm.setLessonState(lesson, "draft");

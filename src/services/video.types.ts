@@ -26,6 +26,16 @@ export interface UploadPermission {
 }
 
 /**
+ * Why the service refused upload permission, when its answer makes it clear:
+ * the account's storage or quota is full, or it didn't accept the API key.
+ */
+export type UploadRefusalReason = "quota" | "unauthorised";
+
+export interface UploadRefusal {
+  refused: UploadRefusalReason;
+}
+
+/**
  * A video's status at the service: the file not there yet ("uploading"),
  * being prepared ("processing"), ready to play with its length in whole
  * seconds, or failed; "unknown" when the service couldn't say, which changes
@@ -49,8 +59,12 @@ export type PlaybackPass =
 export interface VideoService {
   /** Which service this is: "fake" in tests and sample mode, "vdocipher" with the key. */
   readonly kind: "fake" | "vdocipher";
-  /** Asks for one-time permission to upload a new video under this title. Never throws. */
-  uploadPermission(title: string): Promise<UploadPermission | null>;
+  /**
+   * Asks for one-time permission to upload a new video under this title: a
+   * refusal when the service makes the reason clear, null for no answer or any
+   * other error. Never throws.
+   */
+  uploadPermission(title: string): Promise<UploadPermission | UploadRefusal | null>;
   /** Reads a video's status and length now. Never throws. */
   videoStatus(videoId: string): Promise<VideoStatus>;
   /** Deletes a video; false when the service refused or couldn't be reached. Never throws. */
