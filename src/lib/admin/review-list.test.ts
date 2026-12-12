@@ -26,6 +26,7 @@ const row = (review: Partial<AdminReviewRow["review"]> = {}): AdminReviewRow => 
     ...review,
   },
   product: { shortName: "Ultimate CE Posters 2.0", examCode: "CE" },
+  notOnHome: false,
 });
 
 describe("parseReviewListParams", () => {
@@ -125,6 +126,17 @@ describe("pinnedOnHomeLine", () => {
       text: "10 OF 9 PINNED ON HOME · HOME SHOWS THE FIRST 9",
       over: true,
     });
+  });
+});
+
+describe("pinnedOnHomeLine with pins on hidden Products", () => {
+  it.each([
+    [7, 2, "7 OF 9 PINNED ON HOME · +2 PINNED ON HIDDEN PRODUCTS", false],
+    [0, 1, "0 OF 9 PINNED ON HOME · +1 PINNED ON HIDDEN PRODUCTS", false],
+    [9, 0, "9 OF 9 PINNED ON HOME", false],
+    [10, 1, "10 OF 9 PINNED ON HOME · HOME SHOWS THE FIRST 9 · +1 PINNED ON HIDDEN PRODUCTS", true],
+  ])("with %d on Home and %d hidden, says %j", (onHome, hidden, text, over) => {
+    expect(pinnedOnHomeLine(onHome, hidden)).toEqual({ text, over });
   });
 });
 

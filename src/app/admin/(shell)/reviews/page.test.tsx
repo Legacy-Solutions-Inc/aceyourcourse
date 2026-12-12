@@ -177,7 +177,9 @@ describe("Reviews page", () => {
 
     // rev-001 and rev-004 stay in the Home order, but Home skips them.
     expect(rows()).toHaveLength(9);
-    expect(within(list()).getByText("7 OF 9 PINNED ON HOME")).toBeInTheDocument();
+    expect(
+      within(list()).getByText("7 OF 9 PINNED ON HOME · +2 PINNED ON HIDDEN PRODUCTS"),
+    ).toBeInTheDocument();
   });
 
   it("opens the selected Review in the editor, even when the filters leave it out", async () => {

@@ -135,6 +135,18 @@ describe("SiteFooter", () => {
     );
   });
 
+  it.each([
+    [0, "★ 4.8 · 0 ratings · as of Oct 2026"],
+    [1, "★ 4.8 · 1 rating · as of Oct 2026"],
+  ])("words the shop's count of %d", async (ratingCount, figures) => {
+    const footer = await renderFooter({
+      editSeed: (seed) => {
+        seed.settings.shopStats.ratingCount = ratingCount;
+      },
+    });
+    expect(footer).toHaveTextContent(figures);
+  });
+
   it("fires marketplace_click for a shop link, with no Product", async () => {
     const user = userEvent.setup();
     const footer = await renderFooter();

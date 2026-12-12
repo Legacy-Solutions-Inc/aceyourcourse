@@ -15,7 +15,7 @@ interface ReviewPanelProps {
   opened: AdminReview | null;
   /** What deleting the selected Review takes with it. */
   deletePreview: ReviewDeletePreview | null;
-  list: Pick<AdminReviewList, "products" | "pinnedOnHome" | "query">;
+  list: Pick<AdminReviewList, "products" | "pinnedOnHome" | "pinnedHidden" | "query">;
   actions: ReviewEditorActions;
 }
 
@@ -39,6 +39,7 @@ export function ReviewPanel({ selected, opened, deletePreview, list, actions }: 
       <NewReview
         products={list.products}
         pinnedCount={pinnedCount}
+        pinnedHidden={list.pinnedHidden}
         actions={actions}
         onAdded={(review) => {
           setAdded(review);
@@ -55,6 +56,7 @@ export function ReviewPanel({ selected, opened, deletePreview, list, actions }: 
         products={list.products}
         deletePreview={deletePreview ?? NOTHING_GOES}
         pinnedCount={pinnedCount}
+        pinnedHidden={list.pinnedHidden}
         listHref={reviewListHref(list.query)}
         actions={actions}
         savedOnOpen={added?.review.id === id ? added : undefined}

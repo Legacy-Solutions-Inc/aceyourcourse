@@ -109,6 +109,7 @@ export default async function ExamPage({ params }: ExamPageProps) {
   // Its "#1" needs Shopee figures to back it.
   const topSeller = live[0] ?? null;
   const numberOneId = topSeller?.shopee ? topSeller.id : null;
+  const stats = examStats(live);
   const showAppLinks = settings.memberAppLive && live.some((product) => product.availableInApp);
   // "See {code} plans" only leads somewhere while the Exam has a Plan on sale (Phase 4, ticket 02).
   const showAppPlans = showAppLinks && (await listExamsOnSale()).includes(exam.code);
@@ -127,7 +128,7 @@ export default async function ExamPage({ params }: ExamPageProps) {
       <ExamHero
         exam={exam}
         exams={exams}
-        stats={examStats(live)}
+        stats={stats}
         liveProducts={live}
         showAppLink={showAppLinks}
       />
@@ -170,7 +171,13 @@ export default async function ExamPage({ params }: ExamPageProps) {
           saving={offerSaving === null ? null : formatPeso(offerSaving)}
         />
       ) : null}
-      {sections.reviews ? <ExamReviews examCode={exam.code} reviews={reviews} /> : null}
+      {sections.reviews ? (
+        <ExamReviews
+          examCode={exam.code}
+          hasRatings={stats.averageRating !== null}
+          reviews={reviews}
+        />
+      ) : null}
       <StoreBand examCode={exam.code} shopLinks={settings.shopLinks} />
       <JsonLd data={breadcrumbJsonLd(breadcrumb, config.site.url)} />
     </>

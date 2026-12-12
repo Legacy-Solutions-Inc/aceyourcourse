@@ -337,6 +337,8 @@ export interface ReviewListQuery {
 export interface AdminReviewRow {
   review: Review;
   product: { shortName: string; examCode: string };
+  /** Pinned, but Home never shows it: its Product is hidden or Coming Soon. */
+  notOnHome: boolean;
 }
 
 /** A Live Product a Review can be for, as the editor's PRODUCT select lists it. */
@@ -371,6 +373,11 @@ export interface AdminReviewList {
    * website: "N OF 9 PINNED ON HOME". Home shows the first 9 of them.
    */
   pinnedOnHome: number;
+  /**
+   * How many pinned Reviews Home never shows, their Products hidden or Coming
+   * Soon. With pinnedOnHome, that's every pin.
+   */
+  pinnedHidden: number;
   /** The Live Products, in the catalogue's order, for the editor. */
   products: ReviewProductOption[];
 }

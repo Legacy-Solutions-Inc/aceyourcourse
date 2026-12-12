@@ -45,8 +45,8 @@ const CLEAR_TO_REORDER = "Clear the search, Exam and stars to reorder";
  * ▲▼ to reorder Home while "Pinned on Home only" is on.
  */
 export function ReviewList({ list, selected, setPin, move }: ReviewListProps) {
-  const { rows, query, examCodes, total, homeOrder, pinnedOnHome } = list;
-  const pinLine = pinnedOnHomeLine(pinnedOnHome);
+  const { rows, query, examCodes, total, homeOrder, pinnedOnHome, pinnedHidden } = list;
+  const pinLine = pinnedOnHomeLine(pinnedOnHome, pinnedHidden);
   const filtered = query.q !== null || query.exam !== null || query.stars !== null;
   return (
     <section aria-label="Reviews" className="flex min-w-0 flex-col gap-2.5">
@@ -199,6 +199,9 @@ function ReviewListRow({ row, href, selected, reorder, setPin, move }: ReviewLis
         <span className="truncate font-mono text-[11px] text-muted-foreground">
           {reviewMeta(row)}
         </span>
+        {row.notOnHome ? (
+          <span className="font-mono text-[11px] font-bold text-ayc-warning">NOT ON HOME</span>
+        ) : null}
       </Link>
       <span className="flex items-center justify-end gap-1.5">
         {reorder ? (

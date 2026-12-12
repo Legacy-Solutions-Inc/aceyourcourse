@@ -38,6 +38,15 @@ describe("RatingsTable", () => {
     expect(rows().getAllByRole("link")[0]).toBe(row("CE Formula Flash Cards"));
   });
 
+  it.each([
+    [0, "0 ratings"],
+    [1, "1 rating"],
+  ])("words a row's count of %d", (ratingCount, label) => {
+    const shopee = { rating: 4.3, ratingCount, unitsSold: 96, asOf: "2026-09-15" };
+    render(<RatingsTable products={[testLiveProduct({ shopee })]} />);
+    expect(rows().getByText(label)).toBeVisible();
+  });
+
   it("links each row to the wall, filtered to its Product", () => {
     render(<RatingsTable products={[CE_CARDS, MT_NOTEBOOK]} />);
 

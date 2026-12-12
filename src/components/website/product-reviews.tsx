@@ -1,7 +1,7 @@
 import { RatingStar } from "@/components/website/rating-star";
 import { ReviewCard } from "@/components/website/review-card";
 import { websiteCopy } from "@/content/website";
-import { formatCount, formatRating } from "@/lib/catalogue/figures";
+import { countOf, formatRating } from "@/lib/catalogue/figures";
 import { formatAsOf } from "@/lib/manila-time";
 import type { Product, ReviewWithProduct } from "@/services/catalogue.types";
 
@@ -31,7 +31,7 @@ export function ProductReviews({
         {product.shopee ? (
           <p data-testid="review-summary" className="font-mono text-[13px] font-medium">
             <RatingStar /> {formatRating(product.shopee.rating)} ·{" "}
-            {formatCount(product.shopee.ratingCount)} ratings on Shopee ·{" "}
+            {countOf(product.shopee.ratingCount, "rating")} on Shopee ·{" "}
             {formatAsOf(product.shopee.asOf)}
           </p>
         ) : null}
@@ -46,10 +46,16 @@ export function ProductReviews({
         </ul>
       ) : (
         <div className="flex max-w-140 flex-col gap-2.5 border-[1.5px] border-dashed border-ayc-slate p-6">
-          <p className="text-[22px] font-extrabold tracking-[-0.02em]">
-            {websiteCopy.product.noReviewsTitle}
-          </p>
-          <p className="text-base leading-normal">{websiteCopy.product.noReviews}</p>
+          {product.shopee && product.shopee.ratingCount > 0 ? (
+            <>
+              <p className="text-[22px] font-extrabold tracking-[-0.02em]">
+                {websiteCopy.product.noReviewsTitle}
+              </p>
+              <p className="text-base leading-normal">{websiteCopy.product.noReviews}</p>
+            </>
+          ) : (
+            <p className="text-base leading-normal">{websiteCopy.product.noRatings}</p>
+          )}
         </div>
       )}
     </section>

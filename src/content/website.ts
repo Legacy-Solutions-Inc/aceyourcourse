@@ -66,6 +66,9 @@ export const websiteCopy = {
       "AceYourCourse reviewers are registered with IPOPHIL and protected by copyright law. Unauthorized reproduction, distribution, or use is prohibited.",
     oneOption: "One option: the complete set.",
     pickOnStore: "Sold per subject or as a full set. Pick your option on the store page:",
+    /** With no star ratings either; the Exam page says it too. */
+    noRatings: "No reviews yet. Bought it? Leave one on the store you ordered from.",
+    /** With star ratings but no written Reviews. */
     noReviewsTitle: "No written reviews yet",
     noReviews:
       "This one is new. Buyers have left star ratings but no comments so far. Bought it? Leave a review on the store you ordered from.",

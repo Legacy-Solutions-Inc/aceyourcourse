@@ -87,6 +87,15 @@ describe("BestSellers", () => {
     );
   });
 
+  it.each([
+    [0, "★ 5.0 · 0 ratings"],
+    [1, "★ 5.0 · 1 rating"],
+  ])("words a count of %d for screen readers", (ratingCount, label) => {
+    const shopee = { rating: 5, ratingCount, unitsSold: 1, asOf: "2026-10-29" };
+    render(<BestSellers products={[seller(1, 1, { shopee })]} />);
+    expect(card(0).getByRole("img", { name: "Rating" }).parentElement?.textContent).toBe(label);
+  });
+
   it("draws each sold bar relative to #1", () => {
     render(<BestSellers products={SIX} />);
     const bars = cards().map((card) => card.querySelector<HTMLElement>("[data-sold-bar]"));

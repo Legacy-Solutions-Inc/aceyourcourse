@@ -97,6 +97,14 @@ export async function listReviewsForAdmin(
   const { catalogue } = getSampleStore();
   const products = new Map(catalogue.products.map((product) => [product.id, product]));
 
+  // Home skips a hidden or Coming Soon Product's Reviews before it takes the first 9.
+  const homeShows = (review: Review) => {
+    const product = products.get(review.productId);
+    return product?.state === "live" && product.showOnWebsite;
+  };
+  const pins = pinnedReviews(catalogue);
+  const pinnedOnHome = pins.filter(homeShows).length;
+
   const q = query.q?.trim() || null;
   const search = q?.toLowerCase();
   const exam =
@@ -104,7 +112,7 @@ export async function listReviewsForAdmin(
   const stars = query.stars && query.stars in STAR_BUCKETS ? query.stars : null;
   const pinned = query.pinned === true;
 
-  const reviews = pinned ? pinnedReviews(catalogue) : catalogue.reviews;
+  const reviews = pinned ? pins : catalogue.reviews;
   const rows = reviews.flatMap((review): AdminReviewRow[] => {
     const product = products.get(review.productId);
     if (!product) return [];
@@ -113,7 +121,13 @@ export async function listReviewsForAdmin(
       (!stars || STAR_BUCKETS[stars](review.stars)) &&
       (!search || review.text.toLowerCase().includes(search));
     return matches
-      ? [{ review, product: { shortName: product.shortName, examCode: product.examCode } }]
+      ? [
+          {
+            review,
+            product: { shortName: product.shortName, examCode: product.examCode },
+            notOnHome: review.homePin !== null && !homeShows(review),
+          },
+        ]
       : [];
   });
 
@@ -123,11 +137,8 @@ export async function listReviewsForAdmin(
     examCodes: catalogue.exams.map((e) => e.code),
     total: catalogue.reviews.length,
     homeOrder: homeOrderOf(catalogue),
-    // Home skips a hidden Product's Reviews before it takes the first 9.
-    pinnedOnHome: pinnedReviews(catalogue).filter((review) => {
-      const product = products.get(review.productId);
-      return product?.state === "live" && product.showOnWebsite;
-    }).length,
+    pinnedOnHome,
+    pinnedHidden: pins.length - pinnedOnHome,
     products: productOptions(catalogue),
   });
 }

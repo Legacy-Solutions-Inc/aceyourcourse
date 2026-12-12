@@ -1,3 +1,4 @@
+import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CatalogueSeed } from "@/services/catalogue.schema";
@@ -5,14 +6,19 @@ import { resetSampleStore } from "@/services/mock/sample-store";
 
 import { editSampleCatalogue } from "../../../../../test/catalogue-seed";
 
-// The Product page's own decisions, called directly rather than rendered: its
-// metadata, and the 404 for an unknown or hidden Product. Rendering is covered
-// by the component tests and e2e/product.spec.ts.
+// The Product page's own decisions, mostly called directly rather than
+// rendered: its metadata, its figures under the title, and the 404 for an
+// unknown or hidden Product. The rest of
+// rendering is covered by the component tests and e2e/product.spec.ts.
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
+  usePathname: () => "/products/ce-formula-flash-cards",
 }));
+
+// An async Server Component, which a client render can't show.
+vi.mock("@/components/website/json-ld", () => ({ JsonLd: () => null }));
 
 async function loadPage(editSeed?: (seed: CatalogueSeed) => void) {
   vi.resetModules();
@@ -52,6 +58,18 @@ describe("Product page", () => {
         },
       ],
     });
+  });
+
+  it.each([
+    [0, "★ 4.8 · 0 ratings · 764 sold · as of Oct 2026"],
+    [1, "★ 4.8 · 1 rating · 764 sold · as of Oct 2026"],
+  ])("words a count of %d under the title", async (ratingCount, figures) => {
+    const { default: ProductPage } = await loadPage((seed) => {
+      const cards = seed.products.find((p) => p.slug === "ce-formula-flash-cards");
+      if (cards?.shopee) cards.shopee.ratingCount = ratingCount;
+    });
+    render(await ProductPage(props("ce-formula-flash-cards")));
+    expect(screen.getByTestId("shopee-figures")).toHaveTextContent(figures);
   });
 
   it("leaves a Coming Soon Product on the site's default share image", async () => {

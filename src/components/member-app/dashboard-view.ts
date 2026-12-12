@@ -1,4 +1,4 @@
-import { formatCount } from "@/lib/catalogue/figures";
+import { countOf, formatCount } from "@/lib/catalogue/figures";
 import { videoLength } from "@/lib/courses/course-rules";
 import {
   type CardsGot,
@@ -15,9 +15,6 @@ import { paths } from "@/paths";
 // How Home's dashboard words a Member's progress (mockup `dashboard`,
 // BUILD-MAP §3; stories 88–92). Pure: from the Member seam's progress read,
 // which the calculator made (src/lib/member-app/progress.ts).
-
-const plural = (n: number, one: string, many: string) =>
-  `${formatCount(n)} ${n === 1 ? one : many}`;
 
 const WEEKDAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
 
@@ -43,7 +40,7 @@ export function streakWords({ current, best, studiedToday }: StudyStreak): Strea
     return { figure: null, headline: "No streak yet", note: "Study anything today to start one." };
   }
   const bestNote =
-    best > current ? ` Your best is ${plural(best, "day", "days")}.` : " That’s your best yet.";
+    best > current ? ` Your best is ${countOf(best, "day", "days")}.` : " That’s your best yet.";
   const headline = current === 1 ? "day in a row" : "days in a row";
   if (current === 0) {
     return { figure: 0, headline, note: `Study anything today to start a new one.${bestNote}` };
@@ -91,7 +88,7 @@ export function subjectDetail(subject: SubjectProgress): string {
     pages.total > 0
       ? `${formatCount(pages.viewed)} / ${formatCount(pages.total)} pages read`
       : null,
-    lessons.total > 0 ? plural(lessons.done, "lesson", "lessons") : null,
+    lessons.total > 0 ? countOf(lessons.done, "lesson", "lessons") : null,
   ]
     .filter((part) => part !== null)
     .join(" · ");
@@ -105,7 +102,7 @@ export function weakReason({ quiz, cards }: WeakTopic): string {
         ? "NO QUIZ YET"
         : `BEST SCORE ${quiz.bestScore}% · PASSING ${quiz.passingScore}%`
       : null,
-    cards && cards.again > 0 ? `${plural(cards.again, "CARD", "CARDS")} TO REVIEW AGAIN` : null,
+    cards && cards.again > 0 ? `${countOf(cards.again, "CARD", "CARDS")} TO REVIEW AGAIN` : null,
   ]
     .filter((part) => part !== null)
     .join(" · ");

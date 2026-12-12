@@ -82,6 +82,8 @@ interface EditReviewProps {
   deletePreview: ReviewDeletePreview;
   /** How many Reviews are pinned on Home, for "N OF 9 PINNED ON HOME". */
   pinnedCount: number;
+  /** How many more are pinned on hidden Products, which Home never shows. */
+  pinnedHidden: number;
   /** The list to go back to once it's deleted, with its filters. */
   listHref: string;
   actions: ReviewEditorActions;
@@ -95,6 +97,7 @@ export function EditReview({
   products,
   deletePreview,
   pinnedCount,
+  pinnedHidden,
   listHref,
   actions,
   savedOnOpen,
@@ -126,7 +129,7 @@ export function EditReview({
         products={products}
         saved={review}
         pin={
-          <PinRow pinnedCount={pinnedCount}>
+          <PinRow pinnedCount={pinnedCount} pinnedHidden={pinnedHidden}>
             {(ids) => (
               <ReviewPinSwitch
                 reviewId={id}
@@ -154,13 +157,20 @@ export function EditReview({
 interface NewReviewProps {
   products: ReviewProductOption[];
   pinnedCount: number;
+  pinnedHidden: number;
   actions: ReviewEditorActions;
   /** Called with the new Review once it's added. */
   onAdded: (added: AdminReview) => void;
 }
 
 /** "+ Add": a new Review's editor, for the first Live Product. */
-export function NewReview({ products, pinnedCount, actions, onAdded }: NewReviewProps) {
+export function NewReview({
+  products,
+  pinnedCount,
+  pinnedHidden,
+  actions,
+  onAdded,
+}: NewReviewProps) {
   const form = useAdminForm({
     action: actions.add,
     initialValues: newReviewForm(products[0]?.id ?? ""),
@@ -183,7 +193,7 @@ export function NewReview({ products, pinnedCount, actions, onAdded }: NewReview
         products={products}
         saved={null}
         pin={
-          <PinRow pinnedCount={pinnedCount}>
+          <PinRow pinnedCount={pinnedCount} pinnedHidden={pinnedHidden}>
             {(ids) => (
               <AdminSwitch
                 checked={values.pinned}
@@ -202,12 +212,14 @@ export function NewReview({ products, pinnedCount, actions, onAdded }: NewReview
 /** "Pin on Home", with the counter under it, red above 9 (mockup 1165). */
 function PinRow({
   pinnedCount,
+  pinnedHidden,
   children,
 }: {
   pinnedCount: number;
+  pinnedHidden: number;
   children: ComponentProps<typeof ToggleRow>["children"];
 }) {
-  const line = pinnedOnHomeLine(pinnedCount);
+  const line = pinnedOnHomeLine(pinnedCount, pinnedHidden);
   return (
     <ToggleRow
       label="Pin on Home"

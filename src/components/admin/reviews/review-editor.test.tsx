@@ -95,6 +95,7 @@ function renderEdit(actions: Partial<ReviewEditorActions> = {}, review: Partial<
         products={PRODUCTS}
         deletePreview={{ faqQuotes: 1 }}
         pinnedCount={9}
+        pinnedHidden={0}
         listHref="/admin/reviews?exam=ce"
         actions={actionsWith(actions)}
       />
@@ -380,6 +381,7 @@ describe("NewReview", () => {
       <NewReview
         products={PRODUCTS}
         pinnedCount={9}
+        pinnedHidden={0}
         actions={actionsWith(actions)}
         onAdded={onAdded}
       />,

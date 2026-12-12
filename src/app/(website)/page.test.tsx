@@ -105,6 +105,22 @@ describe("Home", () => {
     expect(trust.getByRole("button", { name: "Flip card" })).toBeInTheDocument();
   });
 
+  it.each([
+    [0, "0 ratings", "0 shop ratings"],
+    [1, "1 rating", "1 shop rating"],
+  ])(
+    "words the shop's count of %d in the hero, the ticker and the Reviews badge",
+    async (ratingCount, ratings, shopRatings) => {
+      await renderHomeFromSeed((seed) => {
+        seed.settings.shopStats.ratingCount = ratingCount;
+      });
+      expect(within(hero()).getByText(`4.8 from ${ratings}`)).toBeInTheDocument();
+      const ticker = screen.getByRole("region", { name: "Why reviewees choose us" });
+      expect(within(ticker).getAllByText(ratings)[0]).toBeInTheDocument();
+      expect(section("reviews").getByText(shopRatings)).toBeInTheDocument();
+    },
+  );
+
   it("runs the ticker with the shop's figures and every Exam code", async () => {
     await renderHome();
     const ticker = screen.getByRole("region", { name: "Why reviewees choose us" });

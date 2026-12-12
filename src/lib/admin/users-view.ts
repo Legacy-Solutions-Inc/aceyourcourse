@@ -1,4 +1,4 @@
-import { formatCount } from "@/lib/catalogue/figures";
+import { countOf, formatCount } from "@/lib/catalogue/figures";
 import { formatDate } from "@/lib/manila-time";
 import { isPassActive, passEndDate } from "@/lib/member-app/access";
 import type { MemberProgress } from "@/lib/member-app/progress";
@@ -66,9 +66,6 @@ export function memberInitials(name: string | null, email: string): string {
   return letters.join("").toUpperCase();
 }
 
-const plural = (n: number, one: string, many: string) =>
-  `${formatCount(n)} ${n === 1 ? one : many}`;
-
 /** Pure: the list's footer, "26–30 OF 30 MEMBERS": the Members this page shows, of those matching. */
 export function pageSummary({
   query,
@@ -79,7 +76,7 @@ export function pageSummary({
   rows: number;
   matching: number;
 }): string {
-  const total = plural(matching, "MEMBER", "MEMBERS");
+  const total = countOf(matching, "MEMBER", "MEMBERS");
   if (rows === 0) return total;
   const from = (query.page - 1) * USERS_PAGE_SIZE + 1;
   const to = from + rows - 1;
@@ -114,13 +111,13 @@ export function progressFigures({
     cards: outOf(cards.got, cards.total),
     quizAverage: quizAverage === null ? "—" : `${quizAverage}%`,
     quizzes:
-      quizzesTaken === 0 ? "NO QUIZ TAKEN" : `${plural(quizzesTaken, "QUIZ", "QUIZZES")} TAKEN`,
+      quizzesTaken === 0 ? "NO QUIZ TAKEN" : `${countOf(quizzesTaken, "QUIZ", "QUIZZES")} TAKEN`,
     pages: outOf(pages.viewed, pages.total),
     lessons: outOf(lessons.done, lessons.total),
     lastActive: streak.lastStudyDay ? formatDate(streak.lastStudyDay) : "Never",
     streak:
       streak.best === 0
         ? "NO STREAK YET"
-        : `${plural(streak.current, "DAY", "DAYS")} · BEST ${formatCount(streak.best)}`,
+        : `${countOf(streak.current, "DAY", "DAYS")} · BEST ${formatCount(streak.best)}`,
   };
 }

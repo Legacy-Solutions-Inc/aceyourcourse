@@ -21,7 +21,7 @@ const EMPTY =
 
 describe("ExamReviews", () => {
   it("scrolls 4 or more Reviews in a marquee, each linking to its Product", () => {
-    render(<ExamReviews examCode="CE" reviews={reviews(4)} />);
+    render(<ExamReviews examCode="CE" hasRatings reviews={reviews(4)} />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("From CE reviewees");
     const region = marquee();
     expect(region).not.toBeNull();
@@ -34,23 +34,31 @@ describe("ExamReviews", () => {
 
   it("cuts the marquee's Reviews to a five-line quote, but not the grid's", () => {
     const quotes = () => screen.getAllByRole("blockquote");
-    const { rerender } = render(<ExamReviews examCode="CE" reviews={reviews(4)} />);
+    const { rerender } = render(<ExamReviews examCode="CE" hasRatings reviews={reviews(4)} />);
     for (const quote of quotes()) expect(quote).toHaveClass("line-clamp-5");
 
-    rerender(<ExamReviews examCode="CE" reviews={reviews(3)} />);
+    rerender(<ExamReviews examCode="CE" hasRatings reviews={reviews(3)} />);
     for (const quote of quotes()) expect(quote).not.toHaveClass("line-clamp-5");
   });
 
   it("lays 3 Reviews out in a grid, not a marquee", () => {
-    render(<ExamReviews examCode="CE" reviews={reviews(3)} />);
+    render(<ExamReviews examCode="CE" hasRatings reviews={reviews(3)} />);
     expect(marquee()).toBeNull();
     const grid = screen.getByRole("list", { name: "From CE reviewees" });
     expect(within(grid).getAllByRole("listitem")).toHaveLength(3);
     expect(within(grid).getAllByRole("link", { name: "View product" })).toHaveLength(3);
   });
 
-  it("shows the no-reviews message with none", () => {
-    render(<ExamReviews examCode="CE" reviews={[]} />);
+  it("doesn't say buyers have left ratings when the Exam's Products have none", () => {
+    render(<ExamReviews examCode="CE" hasRatings={false} reviews={[]} />);
+    expect(
+      screen.getByText("No reviews yet. Bought it? Leave one on the store you ordered from."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/buyers have left star ratings/i)).not.toBeInTheDocument();
+  });
+
+  it("shows the no-written-reviews message with ratings but no Reviews", () => {
+    render(<ExamReviews examCode="CE" hasRatings reviews={[]} />);
     expect(screen.getByText(EMPTY)).toBeInTheDocument();
     expect(marquee()).toBeNull();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();

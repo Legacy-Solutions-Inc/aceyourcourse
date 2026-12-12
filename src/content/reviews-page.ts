@@ -1,3 +1,4 @@
+import { plural } from "@/lib/catalogue/figures";
 import type { ReviewWallSort, StarBucket } from "@/lib/catalogue/review-filters";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -19,7 +20,7 @@ export const reviewsPageCopy = {
     subLine:
       "Every review here was written by a verified buyer on our Shopee shop, copied word for word, including the critical ones.",
     shopRating: "shop rating on Shopee",
-    ratings: "ratings",
+    ratings: (count: number) => plural(count, "rating"),
     followers: "followers",
     /** Followed by "as of {month year}". */
     figuresNote: "Shopee figures",
@@ -29,13 +30,13 @@ export const reviewsPageCopy = {
     hint: "Click a row to read its reviews",
     /** Read before a row's rating, as the bar is visual only. */
     rated: "rated",
-    ratingCount: (count: string) => `${count} ratings`,
     /** Followed by "as of {month year}". */
     figuresNote: "Product ratings on Shopee",
   },
   wall: {
     heading: "The review wall",
-    count: (shown: number, total: number) => `${shown} of ${total} written reviews`,
+    count: (shown: number, total: number) =>
+      `${shown} of ${total} written ${plural(total, "review")}`,
     searchLabel: "Search reviews",
     searchPlaceholder: "font size, delivery, paper…",
     sortLabel: "Sort",
