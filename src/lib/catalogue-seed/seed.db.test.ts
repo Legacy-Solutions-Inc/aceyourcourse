@@ -130,9 +130,9 @@ describeWithDatabase("catalogue seed on the database", database, () => {
   it("refuses an invalid seed and changes nothing", async () => {
     await mark();
     const seed = structuredClone(CATALOGUE_SEED);
-    const soon = seed.products.find((p) => p.state === "coming-soon");
-    if (!soon) throw new Error("the seed has no Coming Soon Product");
-    soon.priceFrom = 50000;
+    const live = seed.products.find((p) => p.state === "live");
+    if (!live) throw new Error("the seed has no Live Product");
+    live.priceFrom = null;
 
     expect(await seedCatalogue(db(), seed)).toMatchObject({ ok: false, reason: "invalid" });
     expect(await contactEmail()).toBe(MARKER);
