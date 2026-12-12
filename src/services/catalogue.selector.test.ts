@@ -26,17 +26,32 @@ const READS: [string, (seam: Seam) => Promise<unknown>][] = [
   ["listBestSellers", (seam) => seam.listBestSellers(3)],
   ["listReviews", (seam) => seam.listReviews()],
   ["listHomeReviews", (seam) => seam.listHomeReviews()],
-  ["listFaqs", (seam) => seam.listFaqs()],
-  ["getWebsiteSettings", (seam) => seam.getWebsiteSettings()],
+  // These two add the Member App switch to what the arm read, so the answer is
+  // the stand-in's marker, wherever it lands.
+  ["listFaqs", async (seam) => (await seam.listFaqs())[0]?.items[0]?.slug],
+  ["getWebsiteSettings", async (seam) => (await seam.getWebsiteSettings()).contactEmail],
 ];
+
+/** The stand-in database arm: each read answers with a marker naming the seam's read. */
+const STAND_IN = {
+  ...Object.fromEntries(READS.map(([name]) => [name, async () => `database arm: ${name}`])),
+  listFaqPageItems: async () => [
+    {
+      slug: "database arm: listFaqs",
+      group: "shipping",
+      order: 1,
+      requiresMemberApp: false,
+      showOnFaqPage: true,
+    },
+  ],
+  getStoredWebsiteSettings: async () => ({ contactEmail: "database arm: getWebsiteSettings" }),
+};
 
 /** Imports the seam with DATABASE_URL as given, over the stand-in database arm. */
 async function seamWithDatabaseUrl(url: string) {
   vi.stubEnv("DATABASE_URL", url);
   vi.resetModules();
-  vi.doMock("@/services/catalogue.db", () =>
-    Object.fromEntries(READS.map(([name]) => [name, async () => `database arm: ${name}`])),
-  );
+  vi.doMock("@/services/catalogue.db", () => STAND_IN);
   return import("./catalogue");
 }
 

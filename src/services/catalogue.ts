@@ -4,11 +4,18 @@ import { isDatabaseConfigured } from "@/env.server";
 import { adminMode } from "@/lib/admin/mode";
 import * as dbImpl from "@/services/catalogue.db";
 import * as mockImpl from "@/services/catalogue.mock";
+import {
+  faqGroups,
+  memberAppLive,
+  type StoredWebsiteSettings,
+  withMemberAppSwitch,
+} from "@/services/catalogue.rules";
 import { CATALOGUE_TAG, CATALOGUE_TAGS, type CatalogueAreaTag } from "@/services/catalogue.tags";
 import type {
   Exam,
   ExamPageContent,
   FaqGroupWithItems,
+  FaqWithQuote,
   Product,
   ProductFilters,
   ReviewFilters,
@@ -93,8 +100,12 @@ interface CatalogueService {
    * dropped. A quote whose Review isn't shown on the Website is dropped.
    */
   listFaqs(): Promise<FaqGroupWithItems[]>;
+  /** Every FAQ shown on the FAQ page, whatever the Member App switch. Cached; listFaqs arranges it. */
+  listFaqPageItems(): Promise<FaqWithQuote[]>;
 
   getWebsiteSettings(): Promise<WebsiteSettings>;
+  /** The Website settings without the Member App switch. Cached; getWebsiteSettings adds it. */
+  getStoredWebsiteSettings(): Promise<StoredWebsiteSettings>;
 }
 
 const dbArm: CatalogueService = dbImpl;
@@ -148,5 +159,21 @@ export const listRelatedProducts = cached("listRelatedProducts", impl.listRelate
 export const listBestSellers = cached("listBestSellers", impl.listBestSellers, [products]);
 export const listReviews = cached("listReviews", impl.listReviews, [reviews, products]);
 export const listHomeReviews = cached("listHomeReviews", impl.listHomeReviews, [reviews, products]);
-export const listFaqs = cached("listFaqs", impl.listFaqs, [faqs, reviews, products]);
-export const getWebsiteSettings = cached("getWebsiteSettings", impl.getWebsiteSettings, [settings]);
+
+// The Member App switch (MEMBER_APP_LIVE) is never cached: Next's data cache
+// outlives a deployment, and only a save clears these tags, so a cached switch
+// would keep its old value after the variable changes and the site redeploys.
+// These two reads cache what the catalogue holds, under names of their own,
+// and apply the switch as it is now on every call.
+const listFaqPageItems = cached("listFaqPageItems", impl.listFaqPageItems, [
+  faqs,
+  reviews,
+  products,
+]);
+const getStoredWebsiteSettings = cached("getStoredWebsiteSettings", impl.getStoredWebsiteSettings, [
+  settings,
+]);
+export const listFaqs = async (): Promise<FaqGroupWithItems[]> =>
+  faqGroups(await listFaqPageItems(), memberAppLive());
+export const getWebsiteSettings = async (): Promise<WebsiteSettings> =>
+  withMemberAppSwitch(await getStoredWebsiteSettings());

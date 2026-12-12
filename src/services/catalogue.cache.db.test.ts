@@ -82,4 +82,33 @@ describeWithDatabase("catalogue seam on the database: cached reads", database, (
     resetSampleStore();
     expect((await getWebsiteSettings()).contactEmail).toBe(NEW_EMAIL);
   });
+
+  it("reads the Member App switch afresh after a redeploy, though the settings stay cached", async () => {
+    /** The seam as a new deployment loads it: the environment read afresh, the cache kept. */
+    async function redeployWith(memberAppLive: "true" | "false") {
+      vi.stubEnv("MEMBER_APP_LIVE", memberAppLive);
+      vi.resetModules();
+      return seam();
+    }
+
+    try {
+      expect((await (await redeployWith("false")).getWebsiteSettings()).memberAppLive).toBe(false);
+      await db().update(schema.websiteSettings).set({ contactEmail: NEW_EMAIL });
+
+      const on = await (await redeployWith("true")).getWebsiteSettings();
+      expect(on.contactEmail).toBe(SEED_EMAIL);
+      expect(on.memberAppLive).toBe(true);
+      const buying = (await (await redeployWith("true")).listFaqs()).find(
+        (group) => group.group === "buying",
+      );
+      expect(buying?.title).toBe("Buying and the app");
+
+      const off = await (await redeployWith("false")).getWebsiteSettings();
+      expect(off.contactEmail).toBe(SEED_EMAIL);
+      expect(off.memberAppLive).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
 });

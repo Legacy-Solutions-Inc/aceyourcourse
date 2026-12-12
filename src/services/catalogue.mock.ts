@@ -42,6 +42,8 @@ export const {
   listBestSellers,
   listReviews,
   listHomeReviews,
+  listFaqPageItems,
   listFaqs,
+  getStoredWebsiteSettings,
   getWebsiteSettings,
 } = catalogueReads(load);
